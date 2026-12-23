@@ -1,0 +1,10 @@
+packages:
+  - apps/*
+  - packages/*
+
+nodeLinker: hoisted
+minimumReleaseAge: 1440
+
+# Keep optional native tooling aligned with the template's React Native version.
+overrides:
+  '@react-native/metro-config': 0.88.2

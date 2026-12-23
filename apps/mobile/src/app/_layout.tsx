@@ -1,0 +1,33 @@
+import { Stack } from 'expo-router';
+import { useFonts } from 'expo-font';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { AppProviders } from '@/providers/app-providers';
+import { AuthGate } from '@/features/identity/presentation/auth-gate';
+import { palette } from '@/design-system/theme';
+
+export default function RootLayout() {
+  const [loaded, error] = useFonts({
+    Poppins: require('../../assets/handoff/Poppins-Regular.ttf'),
+    PoppinsBold: require('../../assets/handoff/Poppins-Bold.ttf'),
+  });
+  if (error) return <View style={s.loading}><Text>Unable to load the app fonts. Please restart the preview.</Text></View>;
+  if (!loaded) return <View style={s.loading}><ActivityIndicator color={palette.teal} /></View>;
+  return <AppProviders>
+    <AuthGate>
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="welcome" />
+        <Stack.Screen name="login" />
+        <Stack.Screen name="register" />
+        <Stack.Screen name="forgot-password" />
+        <Stack.Screen name="reset-password" />
+        <Stack.Screen name="confirm-email" />
+        <Stack.Screen name="account" />
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="screen/[id]" />
+        <Stack.Screen name="screens" />
+      </Stack>
+    </AuthGate>
+  </AppProviders>;
+}
+
+const s = StyleSheet.create({ loading: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.background, padding: 24 } });
