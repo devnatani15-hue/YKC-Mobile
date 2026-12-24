@@ -36,6 +36,18 @@ function Sprite({ background, style }: { background: NonNullable<NativeNode['bac
     {!!size.width && <Image source={source} accessibilityIgnoresInvertColors style={{ position: 'absolute', width, height, left: (size.width - width) * offset(pos[0]), top: (size.height - height) * offset(pos[1]) }} />}
   </View>;
 }
+// react-native-svg camelCases XML attributes (aria-hidden -> ariaHidden) and forwards them to the DOM on web,
+// where React rejects them. Accessibility belongs on the wrapping View, so strip ARIA/role from the markup.
+const svgLabels = new Map<string, { xml: string; label?: string }>();
+export function accessibleSvg(xml: string) {
+  let entry = svgLabels.get(xml);
+  if (!entry) {
+    const label = xml.match(/^<svg[^>]*\saria-label="([^"]*)"/)?.[1];
+    entry = { xml: xml.replace(/\s(?:aria-[a-z]+|role)="[^"]*"/g, ''), label };
+    svgLabels.set(xml, entry);
+  }
+  return entry;
+}
 function flattenText(node: NativeNode): string { return node.text || (node.children || []).map(flattenText).join(''); }
 function isInline(node: NativeNode): boolean { return node.type === 'text' || (node.type === 'textBlock' && node.inline !== false && !node.background && (node.children || []).every(isInline)); }
 function Inline({ node, inherited }: { node: NativeNode; inherited?: TextStyle }) {
@@ -69,7 +81,12 @@ export function NativeContent({ node, context }: { node: NativeNode; context: Re
   if (node.type === 'text') return <Text style={[styles.body, inherited]}>{node.text}</Text>;
   if (node.type === 'textBlock' && (node.children || []).every(isInline)) return <Text accessibilityRole={node.heading ? 'header' : undefined} style={[styles.body, node.style as TextStyle, inherited]}>{node.children?.map(child => <Inline key={child.key} node={child} inherited={inherited} />)}</Text>;
   if (node.type === 'image') return handoffAssets[node.asset || ''] ? <Image source={handoffAssets[node.asset!]} accessibilityLabel={node.label} style={node.style as ImageStyle} resizeMode="cover" /> : null;
-  if (node.type === 'svg') return handoffSvg[node.asset || ''] ? <View style={node.style}><SvgXml xml={handoffSvg[node.asset!]} width="100%" height="100%" color={inherited.color || palette.teal} /></View> : null;
+  if (node.type === 'svg') {
+    const source = handoffSvg[node.asset || ''];
+    if (!source) return null;
+    const svg = accessibleSvg(source);
+    return <View style={node.style} accessible={!!svg.label} accessibilityRole={svg.label ? 'image' : undefined} accessibilityLabel={svg.label}><SvgXml xml={svg.xml} width="100%" height="100%" color={inherited.color || palette.teal} /></View>;
+  }
   if (node.type === 'input') return <TextInput accessibilityLabel={node.label} value={value} onChangeText={text => context.onChange(field, text)} placeholder={node.placeholder} placeholderTextColor={palette.muted} multiline={node.multiline} secureTextEntry={node.inputType === 'password'} keyboardType={node.inputType === 'email' ? 'email-address' : node.inputType === 'number' ? 'decimal-pad' : 'default'} autoCapitalize={node.inputType === 'email' ? 'none' : 'sentences'} style={[styles.input, node.style, inherited, node.multiline && styles.multiline, context.errors.includes(field) && styles.invalid]} />;
   if (node.type === 'select') return <SelectField node={node} value={value} onChange={text => context.onChange(field, text)} />;
   if (node.type === 'toggle') return <Switch accessibilityLabel={node.label} value={context.values[field] === undefined ? node.checked : value === 'true'} onValueChange={selected => context.onChange(field, String(selected))} trackColor={{ false: '#9AAEB0', true: palette.teal }} />;

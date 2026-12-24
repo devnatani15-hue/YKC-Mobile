@@ -1,2 +1,1 @@
-import { HandoffScreen } from '@/design-system/handoff-screen';
-export default function Feed() { return <HandoffScreen id="109"/>; }
+export { ActivityFeedScreen as default } from '@/features/feed/presentation/activity-feed-screen';

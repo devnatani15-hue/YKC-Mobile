@@ -7,8 +7,10 @@ import type { PropsWithChildren } from 'react';
 import { openScreen } from './navigation';
 import { fonts, palette } from './theme';
 import { handoffSvg } from './generated/assets';
+import { accessibleSvg } from './native-content';
 
-const brand = Object.values(handoffSvg).find(svg => svg.includes('kc80'));
+const brandSource = Object.values(handoffSvg).find(svg => svg.includes('kc80'));
+const brand = brandSource && accessibleSvg(brandSource).xml;
 export function ScreenShell({ children, entry = false, back = false }: PropsWithChildren<{ entry?: boolean; back?: boolean }>) {
   const router = useRouter();
   return <SafeAreaView edges={['top', 'left', 'right']} style={s.safe}>
