@@ -46,6 +46,36 @@ export async function webApi<T>(path: string, init: { method?: string; body?: un
   return payload as T;
 }
 
+/**
+ * Same as webApi, but hands back the raw status and JSON (also for errors) and can be
+ * cancelled: for callers that branch on the status, such as link previews.
+ */
+export async function webApiResponse<T = Record<string, unknown>>(
+  path: string,
+  init: { method?: string; body?: unknown; signal?: AbortSignal; auth?: boolean } = {},
+): Promise<{ ok: boolean; status: number; data: T | null }> {
+  const base = webApiBaseUrl();
+  if (!base) {
+    throw new WebApiError(0, 'This action needs the YKC server. Set EXPO_PUBLIC_API_BASE_URL in apps/mobile/.env.');
+  }
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (init.auth !== false) {
+    const { data } = await getSupabaseClient().auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) throw new WebApiError(401, 'Please sign in again.');
+    headers.Authorization = `Bearer ${token}`;
+  }
+  if (init.body !== undefined) headers['Content-Type'] = 'application/json';
+  const response = await fetch(`${base}${path}`, {
+    method: init.method ?? 'GET',
+    headers,
+    body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+    signal: init.signal,
+  });
+  const data = (await response.json().catch(() => null)) as T | null;
+  return { ok: response.ok, status: response.status, data };
+}
+
 /** Public website link (shared outside the app), never the local API host. */
 export const siteUrl = (path: string) => {
   const base = process.env.EXPO_PUBLIC_SITE_URL?.trim().replace(/\/$/, '') || 'https://yourkindnesscorner.com';

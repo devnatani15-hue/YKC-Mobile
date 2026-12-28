@@ -31,8 +31,8 @@ function HandoffScreenContent({ id, nested = false }: { id: string; nested?: boo
   const resolved = Object.fromEntries(controls.map(field => [field.field || field.key, values[field.field || field.key] ?? field.value ?? '']));
   const setField = (key: string, value: string) => { state.setField(base, key, value); setErrors(previous => previous.filter(item => item !== key)); };
   const bodyText = () => controls.filter(field => field.multiline).map(field => resolved[field.field || field.key]).find(value => value?.trim()) || Object.values(values).find(value => value?.trim()) || '';
-  function onAction(action: ScreenAction, key: string) {
-    if (action.kind === 'navigate') { openScreen(action.target); return; }
+  function onAction(action: ScreenAction, key: string, label?: string) {
+    if (action.kind === 'navigate') { openScreen(action.target, label); return; }
     if (action.kind === 'variant') { setVariant(action.target); setFeedback(''); return; }
     if (action.kind === 'back') { if (router.canGoBack()) router.back(); else openScreen('4'); return; }
     if (action.kind === 'toggle') { state.toggle(`${variant}:${key}`); setFeedback(`${action.label.replace(/[✓✔]/g, '').trim()}: updated in this preview.`); return; }

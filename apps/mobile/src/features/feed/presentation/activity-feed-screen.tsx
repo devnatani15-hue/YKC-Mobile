@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, FlatList, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, type ListRenderItem, type ListViewToken, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { ActivityIndicator, AppState, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, type ListRenderItem, type ListViewToken, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useIsFocused, useNavigation, useRouter } from 'expo-router';
@@ -21,8 +21,9 @@ import {
   type FeedStats,
 } from '../domain/activity-feed';
 import { fetchActivityFeedPage, fetchFeedStats, fetchFeedTopics } from '../data/activity-feed-repository';
-import { siteUrl, webApiBaseUrl } from '../data/web-api';
-import { Avatar, ToastProvider, feedColors, ui, useFeedLayout } from './feed-ui';
+import { webApiBaseUrl } from '../data/web-api';
+import { Avatar, ToastProvider, feedColors, ui, useFeedLayout, useToast } from './feed-ui';
+import { onFeedRefresh } from '../domain/feed-events';
 import { PostCard, type FeedCardControls } from './post-card';
 import { PlaybackProvider, haptic } from './media';
 import { ReelsModal, ReelsPager, useReelsLauncher } from './reels';
@@ -58,6 +59,7 @@ function ActivityFeed() {
   const focused = useIsFocused();
   const scrollY = useRef(0);
   const navigation = useNavigation();
+  const router = useRouter();
   const [unfollowedMembers, setUnfollowedMembers] = useState<ReadonlySet<string>>(() => new Set());
   const [unfollowedPages, setUnfollowedPages] = useState<ReadonlySet<string>>(() => new Set());
   const requestId = useRef(0);
@@ -149,6 +151,18 @@ function ActivityFeed() {
     const sub = AppState.addEventListener('change', state => setAppActive(state === 'active'));
     return () => sub.remove();
   }, []);
+
+  // A post published from the composer: back to the top with fresh results (web: notifyFeedRefresh).
+  const toast = useToast();
+  const refetchStats = stats.refetch;
+  const queryRef = useRef(query);
+  useEffect(() => { queryRef.current = query; }, [query]);
+  useEffect(() => onFeedRefresh(message => {
+    if (message) toast.show(message);
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+    void loadFirstPage(queryRef.current);
+    void refetchStats();
+  }), [toast, loadFirstPage, refetchStats]);
 
   // Tapping the Feed tab again: back to the top, or refresh when already there.
   useEffect(() => {
@@ -255,7 +269,7 @@ function ActivityFeed() {
         <View style={s.emptyIcon}><Ionicons name={isVideos ? 'play-circle-outline' : 'chatbubble-outline'} size={28} color={palette.muted} /></View>
         <Text style={[ui.bold, { fontSize: 16 }]}>{isVideos ? 'No videos yet' : 'No activity yet'}</Text>
         <Text style={[ui.caption, { textAlign: 'center' }]}>{isVideos ? 'Uploaded and embedded video posts in this feed will show up here.' : 'Follow members and join the community to see their posts, stories, and events!'}</Text>
-        {!isVideos && <Pressable onPress={() => void Linking.openURL(siteUrl('/dashboard/members'))} accessibilityRole="link"><Text style={ui.link}>Discover Members →</Text></Pressable>}
+        {!isVideos && <Pressable onPress={() => router.push('/members')} accessibilityRole="link"><Text style={ui.link}>Discover Members →</Text></Pressable>}
       </View>;
 
   const footer = loadingMore ? <View style={s.footer}><ActivityIndicator color={palette.teal} /><Text style={ui.caption}>Loading more posts...</Text></View>

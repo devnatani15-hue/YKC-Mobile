@@ -62,6 +62,18 @@ export function SheetItem({ icon, label, hint, onPress, danger, disabled }: { ic
   </Pressable>;
 }
 
+/** One choice in a bottom-sheet list (a <select> on the web), with a check on the selected one. */
+export function OptionRow({ label, hint, selected, onPress, icon }: { label: string; hint?: string; selected: boolean; onPress: () => void; icon?: keyof typeof Ionicons.glyphMap }) {
+  return <Pressable onPress={onPress} accessibilityRole="radio" accessibilityState={{ checked: selected }} style={({ pressed }) => [ui.sheetItem, pressed && ui.pressed]}>
+    {icon ? <Ionicons name={icon} size={20} color={palette.ink} /> : null}
+    <View style={{ flex: 1 }}>
+      <Text style={ui.sheetItemLabel}>{label}</Text>
+      {hint ? <Text style={ui.caption}>{hint}</Text> : null}
+    </View>
+    {selected ? <Ionicons name="checkmark" size={20} color={palette.teal} /> : null}
+  </Pressable>;
+}
+
 /** Yes/no question that also works on web, where React Native's Alert does nothing. */
 export function confirmAction(title: string, message: string, confirmLabel = 'Delete'): Promise<boolean> {
   if (Platform.OS === 'web') return Promise.resolve(typeof window !== 'undefined' && window.confirm(`${title}\n\n${message}`));

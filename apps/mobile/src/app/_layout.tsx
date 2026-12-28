@@ -25,6 +25,15 @@ export default function RootLayout() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="screen/[id]" />
         <Stack.Screen name="screens" />
+        <Stack.Screen name="compose" options={{ presentation: "modal" }} />
+        <Stack.Screen name="members" />
+        <Stack.Screen name="connections" />
+        <Stack.Screen name="following" />
+        <Stack.Screen name="settings" />
+        <Stack.Screen name="my-pages" />
+        <Stack.Screen name="create-page" />
+        <Stack.Screen name="directory" />
+        <Stack.Screen name="page-invites" />
       </Stack>
     </AuthGate>
   </AppProviders>;

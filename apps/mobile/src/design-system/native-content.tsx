@@ -9,7 +9,7 @@ import { fonts, palette } from './theme';
 interface RenderContext {
   values: Record<string, string>;
   onChange: (key: string, value: string) => void;
-  onAction: (action: ScreenAction, key: string) => void;
+  onAction: (action: ScreenAction, key: string, label?: string) => void;
   toggles: Record<string, boolean>;
   screenId: string;
   errors: string[];
@@ -93,7 +93,7 @@ export function NativeContent({ node, context }: { node: NativeNode; context: Re
   if (node.type === 'upload') return <View style={styles.upload}><Ionicons name="cloud-upload-outline" size={26} color={palette.teal} /><Text style={styles.body}>Sample {node.label?.toLowerCase().includes('video') ? 'video' : 'image'} attachment</Text><Pressable accessibilityRole="button" style={styles.softButton} onPress={() => context.onChange(field, value ? '' : 'Sample attachment selected')}><Text style={styles.link}>{value ? 'Remove sample' : 'Use sample attachment'}</Text></Pressable>{!!value && <Text style={styles.caption}>{value}</Text>}</View>;
   if (node.type === 'media') return <View style={styles.upload}><Ionicons name="play-circle-outline" size={44} color={palette.teal} /><Text style={styles.caption}>Video playback is unavailable in this offline preview.</Text></View>;
   if (node.type === 'accordion') return <View style={node.style}><Pressable accessibilityRole="button" accessibilityState={{ expanded }} style={styles.accordion} onPress={() => setExpanded(!expanded)}><Text style={[styles.body, { flex: 1 }, { fontFamily: fonts.bold }]}>{node.children?.[0] ? flattenText(node.children[0]) : 'More details'}</Text><Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color={palette.teal} /></Pressable>{expanded && children?.slice(1)}</View>;
-  if (node.type === 'button') return <Pressable accessibilityRole="button" accessibilityLabel={node.label || undefined} accessibilityState={{ selected: !!node.selected || changed, disabled: node.disabled }} disabled={node.disabled} onPress={() => node.action && context.onAction(node.action, node.key)} style={({ pressed }) => [styles.button, node.style, changed && styles.selected, pressed && styles.pressed, node.disabled && { opacity: 0.45 }]}>
+  if (node.type === 'button') return <Pressable accessibilityRole="button" accessibilityLabel={node.label || undefined} accessibilityState={{ selected: !!node.selected || changed, disabled: node.disabled }} disabled={node.disabled} onPress={() => node.action && context.onAction(node.action, node.key, node.label || undefined)} style={({ pressed }) => [styles.button, node.style, changed && styles.selected, pressed && styles.pressed, node.disabled && { opacity: 0.45 }]}>
     {node.background && <Sprite background={node.background} style={node.style} />}{children}{changed && <Ionicons name="checkmark-circle" color={palette.teal} size={18} />}
   </Pressable>;
   if (node.layout === 'rail') return <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={[node.style, { flexDirection: 'row', paddingBottom: 4 }]}>{children}</ScrollView>;
