@@ -15,12 +15,18 @@ import {
   type LinkPreview,
   type PollData,
 } from '../domain/activity-feed';
-import { votePoll } from '../data/activity-feed-repository';
+import { activeFeaturedConfig, featuredLink } from '../domain/featured';
+import { findMentionPath, votePoll } from '../data/activity-feed-repository';
 import { siteUrl } from '../data/web-api';
 import { Avatar, errorMessage, feedColors, ui, useFeedLayout, useToast } from './feed-ui';
-import { FeedVideo, MediaSlot, PhotoCarousel } from './media';
+import { FeaturedLink, FeaturedPostCard } from './featured-post';
+import { MediaSlot, PhotoCarousel, VideoCarousel } from './media';
 
 const openUrl = (url: string) => { void Linking.openURL(url).catch(() => {}); };
+/** Mentions are looked up on tap, so scrolling the feed costs no extra requests. */
+const openMention = (mention: string) => {
+  void findMentionPath(mention).then(path => { if (path) openUrl(siteUrl(path)); }).catch(() => {});
+};
 const TOKEN = /(https?:\/\/[^\s]+|@[A-Za-z][\w.'-]*(?:\s[A-Z][\w.'-]*)?)/g;
 
 /** Post text with tappable links and highlighted @mentions; long posts fold behind "See more". */
@@ -38,7 +44,7 @@ export function RichText({ text, maxLines = 6, style }: { text: string; maxLines
     >
       {parts.map((part, index) => /^https?:\/\//.test(part)
         ? <Text key={index} style={ui.link} onPress={() => openUrl(part)} accessibilityRole="link">{part}</Text>
-        : part.startsWith('@') ? <Text key={index} style={ui.link}>{part}</Text> : part)}
+        : part.startsWith('@') ? <Text key={index} style={ui.link} onPress={() => openMention(part)} accessibilityRole="link">{part}</Text> : part)}
     </Text>
     {(overflow || (!expanded && text.length > 420)) && <Pressable onPress={() => setExpanded(v => !v)} hitSlop={8} accessibilityRole="button">
       <Text style={[ui.link, s.seeMore]}>{expanded ? 'See less' : 'See more'}</Text>
@@ -126,7 +132,7 @@ export function PollView({ postId, initial, currentUserId }: { postId: string; i
         {showResults && <View style={[s.pollFill, { width: `${pct}%` }]} />}
         <Text style={[ui.body, { flex: 1, fontSize: 14 }, chosen && ui.bold]}>{option.text}</Text>
         {chosen && <Ionicons name="checkmark-circle" size={18} color={palette.teal} />}
-        {showResults && <Text style={[ui.caption, ui.bold]}>{pct}%</Text>}
+        {showResults && <Text style={[ui.caption, ui.bold]}>{pct}% · {count}</Text>}
       </Pressable>;
     })}
     <Text style={ui.caption}>
@@ -262,9 +268,9 @@ function MediaAndBody({ postId, currentUserId, content, mediaUrls, linkPreview, 
     {quote ? <Quote {...quote} /> : null}
     {caption ? <RichText text={caption} /> : null}
     {checkIn ? <CheckIn location={checkIn} /> : null}
-    {videos.map((url, i) => <Bleed key={url} on={!nested}>
-      <FeedVideo url={url} postId={interactions.playbackKey} index={i} width={nested ? cardWidth - 54 : cardWidth} onDoubleTap={interactions.onDoubleTapLike} onExpand={interactions.onOpenVideos} />
-    </Bleed>)}
+    {videos.length ? <Bleed on={!nested}>
+      <VideoCarousel urls={videos} postId={interactions.playbackKey} width={nested ? cardWidth - 54 : cardWidth} onDoubleTap={interactions.onDoubleTapLike} onExpand={interactions.onOpenVideos} />
+    </Bleed> : null}
     {photos.length ? <Bleed on={!nested}><PhotoCarousel urls={photos} width={nested ? cardWidth - 54 : cardWidth} onDoubleTap={interactions.onDoubleTapLike} /></Bleed> : null}
     {poll?.options?.length ? <PollView postId={postId} initial={poll} currentUserId={currentUserId} /> : null}
     {linkPreview?.url ? (embeddable ? <EmbeddedVideoCard preview={linkPreview} /> : <LinkPreviewCard preview={linkPreview} hideImage={previewImageInMedia} />) : null}
@@ -279,13 +285,18 @@ function Bleed({ on, children }: { on: boolean; children: ReactNode }) {
 
 export function PostBody({ item, currentUserId, videosOnly, interactions }: { item: FeedItem; currentUserId: string; videosOnly?: boolean; interactions: MediaInteractions }) {
   const isHelp = item.listing_surface === 'community_help';
+  const meta = item.featured_meta ?? {};
+  const featured = videosOnly ? null : activeFeaturedConfig(item);
+  const featuredImage = featured ? meta.image?.trim() || item.media_urls?.find(url => !isVideoUrl(url)) || null : null;
+  // Featured but without a card (category turned it off, or it expired): keep just the link.
+  const plainLink = !featured && item.is_page_featured ? featuredLink(meta.link) ?? featuredLink(item.link_preview?.url) : null;
   return <View style={{ gap: 10 }}>
     {isHelp ? <CommunityHelp item={item} /> : null}
     <MediaAndBody
       postId={item.id}
       currentUserId={currentUserId}
       content={isHelp ? (item.help_description || item.content) : item.content}
-      mediaUrls={item.media_urls}
+      mediaUrls={featuredImage ? (item.media_urls ?? []).filter(url => url !== featuredImage) : item.media_urls}
       linkPreview={item.link_preview}
       poll={item.poll_data}
       quote={item.quote_text ? { text: item.quote_text, author: item.quote_author, source: item.quote_source } : null}
@@ -295,6 +306,7 @@ export function PostBody({ item, currentUserId, videosOnly, interactions }: { it
       videosOnly={videosOnly}
       interactions={interactions}
     />
+    {featured ? <FeaturedPostCard config={featured} meta={meta} image={featuredImage} /> : plainLink ? <FeaturedLink url={plainLink} /> : null}
     {item.shared_post ? <SharedPost post={item.shared_post} currentUserId={currentUserId} interactions={interactions} /> : null}
   </View>;
 }

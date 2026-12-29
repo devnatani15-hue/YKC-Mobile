@@ -45,13 +45,16 @@ function basicLinkPreview(url: string): LinkPreview | null {
   return { url, title: new URL(url).hostname, description: '', image: '', site_name: '', type: 'website' };
 }
 
-export function useLinkPreview() {
-  const [linkPreview, setLinkPreview] = useState<LinkPreview | null>(null);
+/** When editing, pass the saved preview and text: an untouched link keeps its preview (or stays without one). */
+export function useLinkPreview(initialPreview: LinkPreview | null = null, initialContent = '') {
+  const [initialUrl] = useState(() => firstUrlIn(initialContent));
+  const [linkPreview, setLinkPreview] = useState<LinkPreview | null>(initialPreview);
   const [contentLinkError, setContentLinkError] = useState<LinkError | null>(null);
-  const latestRef = useRef<{ preview: LinkPreview | null; error: LinkError | null }>({ preview: null, error: null });
-  const contentUrlRef = useRef<string | null>(null);
-  const previewUrlRef = useRef<string | null>(null);
-  const dismissedUrlRef = useRef<string | null>(null);
+  const latestRef = useRef<{ preview: LinkPreview | null; error: LinkError | null }>({ preview: initialPreview, error: null });
+  const contentUrlRef = useRef<string | null>(initialUrl);
+  // '' = a preview that did not come from the text (an attached video link): never swapped by typing.
+  const previewUrlRef = useRef<string | null>(initialPreview ? initialUrl ?? '' : null);
+  const dismissedUrlRef = useRef<string | null>(initialPreview ? null : initialUrl);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requestIdRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);

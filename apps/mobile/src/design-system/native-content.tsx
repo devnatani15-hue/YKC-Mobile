@@ -4,6 +4,7 @@ import { SvgXml } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import type { NativeNode, ScreenAction } from './native-screen';
 import { handoffAssets, handoffSvg, imageDimensions } from './generated/assets';
+import { PasswordInput } from './password-input';
 import { fonts, palette } from './theme';
 
 interface RenderContext {
@@ -87,7 +88,8 @@ export function NativeContent({ node, context }: { node: NativeNode; context: Re
     const svg = accessibleSvg(source);
     return <View style={node.style} accessible={!!svg.label} accessibilityRole={svg.label ? 'image' : undefined} accessibilityLabel={svg.label}><SvgXml xml={svg.xml} width="100%" height="100%" color={inherited.color || palette.teal} /></View>;
   }
-  if (node.type === 'input') return <TextInput accessibilityLabel={node.label} value={value} onChangeText={text => context.onChange(field, text)} placeholder={node.placeholder} placeholderTextColor={palette.muted} multiline={node.multiline} secureTextEntry={node.inputType === 'password'} keyboardType={node.inputType === 'email' ? 'email-address' : node.inputType === 'number' ? 'decimal-pad' : 'default'} autoCapitalize={node.inputType === 'email' ? 'none' : 'sentences'} style={[styles.input, node.style, inherited, node.multiline && styles.multiline, context.errors.includes(field) && styles.invalid]} />;
+  if (node.type === 'input' && node.inputType === 'password') return <PasswordInput accessibilityLabel={node.label} value={value} onChangeText={text => context.onChange(field, text)} placeholder={node.placeholder} placeholderTextColor={palette.muted} style={[styles.input, node.style, inherited, context.errors.includes(field) && styles.invalid]} />;
+  if (node.type === 'input') return <TextInput accessibilityLabel={node.label} value={value} onChangeText={text => context.onChange(field, text)} placeholder={node.placeholder} placeholderTextColor={palette.muted} multiline={node.multiline} keyboardType={node.inputType === 'email' ? 'email-address' : node.inputType === 'number' ? 'decimal-pad' : 'default'} autoCapitalize={node.inputType === 'email' ? 'none' : 'sentences'} style={[styles.input, node.style, inherited, node.multiline && styles.multiline, context.errors.includes(field) && styles.invalid]} />;
   if (node.type === 'select') return <SelectField node={node} value={value} onChange={text => context.onChange(field, text)} />;
   if (node.type === 'toggle') return <Switch accessibilityLabel={node.label} value={context.values[field] === undefined ? node.checked : value === 'true'} onValueChange={selected => context.onChange(field, String(selected))} trackColor={{ false: '#9AAEB0', true: palette.teal }} />;
   if (node.type === 'upload') return <View style={styles.upload}><Ionicons name="cloud-upload-outline" size={26} color={palette.teal} /><Text style={styles.body}>Sample {node.label?.toLowerCase().includes('video') ? 'video' : 'image'} attachment</Text><Pressable accessibilityRole="button" style={styles.softButton} onPress={() => context.onChange(field, value ? '' : 'Sample attachment selected')}><Text style={styles.link}>{value ? 'Remove sample' : 'Use sample attachment'}</Text></Pressable>{!!value && <Text style={styles.caption}>{value}</Text>}</View>;
@@ -106,7 +108,7 @@ export const styles = StyleSheet.create({
   link: { fontFamily: fonts.bold, color: palette.teal, fontSize: 13 },
   input: { borderWidth: 1, borderColor: palette.border, borderRadius: 12, padding: 12, minHeight: 48, marginVertical: 6, color: palette.ink, backgroundColor: '#F4F8F8', fontFamily: fonts.regular, fontSize: 16 },
   multiline: { minHeight: 110, textAlignVertical: 'top' }, invalid: { borderColor: '#B33636', borderWidth: 2 },
-  button: { minHeight: 44, borderRadius: 14, padding: 10, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 7, backgroundColor: palette.white },
+  button: { minHeight: 44, borderRadius: 14, padding: 10, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', alignContent: 'center', justifyContent: 'center', gap: 7, backgroundColor: palette.white },
   selected: { borderWidth: 1, borderColor: palette.teal, backgroundColor: palette.mint }, pressed: { opacity: 0.72 },
   select: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   upload: { padding: 16, marginVertical: 8, borderWidth: 1, borderStyle: 'dashed', borderColor: '#98BEBB', borderRadius: 14, alignItems: 'center', gap: 8 },

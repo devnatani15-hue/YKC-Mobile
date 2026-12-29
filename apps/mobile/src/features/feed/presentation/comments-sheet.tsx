@@ -1,12 +1,20 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { fonts, palette } from '@/design-system/theme';
+import { uploadMedia } from '@/features/create/data/composer-repository';
+import { pickMedia } from '@/features/create/data/pick-media';
+import type { PickedMedia } from '@/features/create/domain/composer';
+import { MentionInput } from '@/features/create/presentation/mention-input';
 import { MAX_COMMENT_DEPTH, REACTIONS, displayName, reactionFor, timeAgo, type FeedComment } from '../domain/activity-feed';
 import { addComment, deleteComment, editComment, fetchComments, reactToComment } from '../data/activity-feed-repository';
 import { Avatar, Sheet, confirmAction, errorMessage, ui, useToast } from './feed-ui';
+import { PhotoViewer } from './media';
 import { RichText } from './post-content';
+
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+const PHOTO_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'];
 
 interface Props {
   postId: string;
@@ -18,7 +26,7 @@ interface Props {
   onCountChange: (count: number) => void;
 }
 
-/** Comments for one post: threaded like the web (5 levels), with reactions, edit and delete. */
+/** Comments for one post: threaded like the web (5 levels), with photos, @mentions, reactions, edit and delete. */
 export function CommentsSheet({ postId, visible, onClose, currentUserId, isAdmin, commentsEnabled, onCountChange }: Props) {
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -49,14 +57,30 @@ export function CommentsSheet({ postId, visible, onClose, currentUserId, isAdmin
   const [draft, setDraft] = useState('');
   const [replyTo, setReplyTo] = useState<FeedComment | null>(null);
   const [editing, setEditing] = useState<FeedComment | null>(null);
+  /** Photo on the comment being written: a new file, or the saved one while editing. */
+  const [photo, setPhoto] = useState<PickedMedia | string | null>(null);
+  const [viewing, setViewing] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const resetComposer = () => { setDraft(''); setPhoto(null); setReplyTo(null); setEditing(null); };
+  const addPhoto = async () => {
+    try {
+      const [file] = await pickMedia('photo', { multiple: false, quality: 0.8 });
+      if (!file) return;
+      if (!PHOTO_TYPES.includes(file.mimeType)) throw new Error('Please choose a JPEG, PNG, GIF or WebP photo.');
+      if ((file.size ?? 0) > MAX_PHOTO_BYTES) throw new Error('Image must be less than 5MB');
+      setPhoto(file);
+    } catch (e) { toast.show(errorMessage(e), 'error'); }
+  };
 
   const children = useMemo(() => {
     const map = new Map<string | null, FeedComment[]>();
     for (const comment of comments) {
       const key = comment.parent_comment_id ?? null;
-      map.set(key, [...(map.get(key) ?? []), comment]);
+      const siblings = map.get(key);
+      if (siblings) siblings.push(comment); else map.set(key, [comment]);
     }
+    // Newest conversations first; replies stay in reading order (the server sends oldest first).
+    map.get(null)?.reverse();
     return map;
   }, [comments]);
 
@@ -65,16 +89,15 @@ export function CommentsSheet({ postId, visible, onClose, currentUserId, isAdmin
     if (!text || sending) return;
     setSending(true);
     try {
+      const uploaded = photo && typeof photo !== 'string' ? (await uploadMedia('comments', [photo]))[0] : null;
       if (editing) {
-        const { comment } = await editComment(postId, editing.id, text);
+        const { comment } = await editComment(postId, editing.id, text, uploaded ?? (editing.media_url && !photo ? '' : undefined));
         setComments(list => list.map(c => (c.id === editing.id ? { ...c, ...comment, author: c.author, reactions: c.reactions } : c)));
-        setEditing(null);
       } else {
-        const { comment } = await addComment(postId, text, replyTo?.id ?? null);
+        const { comment } = await addComment(postId, text, replyTo?.id ?? null, uploaded);
         setComments(list => [...list, { ...comment, reactions: [] }]);
-        setReplyTo(null);
       }
-      setDraft('');
+      resetComposer();
     } catch (e) {
       toast.show(errorMessage(e, 'Unable to post your comment.'), 'error');
     } finally {
@@ -121,8 +144,9 @@ export function CommentsSheet({ postId, visible, onClose, currentUserId, isAdmin
         depth={depth}
         currentUserId={currentUserId}
         canModerate={isAdmin || canModerate}
-        onReply={() => { setEditing(null); setReplyTo(comment); }}
-        onEdit={() => { setReplyTo(null); setEditing(comment); setDraft(comment.content); }}
+        onReply={() => { if (editing) resetComposer(); setReplyTo(comment); }}
+        onEdit={() => { setReplyTo(null); setEditing(comment); setDraft(comment.content); setPhoto(comment.media_url ?? null); }}
+        onViewPhoto={setViewing}
         onDelete={() => void remove(comment)}
         onReact={type => void react(comment, type)}
       />
@@ -132,19 +156,26 @@ export function CommentsSheet({ postId, visible, onClose, currentUserId, isAdmin
   const composer = commentsEnabled ? <View style={s.composerWrap}>
     {(replyTo || editing) && <View style={s.replyBar}>
       <Text style={[ui.caption, { flex: 1 }]} numberOfLines={1}>{editing ? 'Editing your comment' : `Replying to ${displayName(replyTo?.author)}`}</Text>
-      <Pressable onPress={() => { setReplyTo(null); setEditing(null); setDraft(''); }} hitSlop={10} accessibilityRole="button" accessibilityLabel="Cancel"><Ionicons name="close-circle" size={18} color={palette.muted} /></Pressable>
+      <Pressable onPress={resetComposer} hitSlop={10} accessibilityRole="button" accessibilityLabel="Cancel"><Ionicons name="close-circle" size={18} color={palette.muted} /></Pressable>
     </View>}
+    {photo ? <View style={s.photoRow}>
+      <Image source={{ uri: typeof photo === 'string' ? photo : photo.uri }} style={s.photoPreview} />
+      <Text style={[ui.caption, { flex: 1 }]}>{draft.trim() ? 'Photo attached' : 'Add a few words to post your photo'}</Text>
+      <Pressable onPress={() => setPhoto(null)} disabled={sending} hitSlop={10} accessibilityRole="button" accessibilityLabel="Remove photo"><Ionicons name="close-circle" size={22} color={palette.muted} /></Pressable>
+    </View> : null}
     <View style={s.composer}>
-      <TextInput
+      <Pressable onPress={() => void addPhoto()} disabled={sending} style={({ pressed }) => [s.photoButton, pressed && ui.pressed]} accessibilityRole="button" accessibilityLabel="Add a photo"><Ionicons name="image-outline" size={22} color={palette.teal} /></Pressable>
+      <View style={{ flex: 1 }}><MentionInput
         value={draft}
-        onChangeText={setDraft}
+        onChange={setDraft}
+        currentUserId={currentUserId}
+        compact
+        minHeight={44}
+        editable={!sending}
         placeholder={replyTo ? 'Write a reply...' : 'Write a comment...'}
-        placeholderTextColor={palette.muted}
-        style={[ui.input, s.input]}
-        multiline
+        style={s.input}
         maxLength={5000}
-        accessibilityLabel="Comment"
-      />
+      /></View>
       <Pressable onPress={() => void submit()} disabled={!draft.trim() || sending} accessibilityRole="button" accessibilityLabel={editing ? 'Save comment' : 'Post comment'} style={[s.send, (!draft.trim() || sending) && { opacity: 0.4 }]}>
         {sending ? <ActivityIndicator color="white" size="small" /> : <Ionicons name={editing ? 'checkmark' : 'send'} size={18} color="white" />}
       </Pressable>
@@ -156,12 +187,13 @@ export function CommentsSheet({ postId, visible, onClose, currentUserId, isAdmin
       : error ? <View style={s.empty}><Text style={ui.caption}>{error}</Text><Pressable onPress={load}><Text style={ui.link}>Try again</Text></Pressable></View>
       : comments.length === 0 ? <View style={s.empty}><Ionicons name="chatbubbles-outline" size={32} color={palette.border} /><Text style={ui.caption}>No comments yet. Start the conversation.</Text></View>
       : <View style={{ gap: 4, paddingBottom: 8 }}>{renderThread(null, 0)}</View>}
+    {viewing ? <PhotoViewer urls={[viewing]} index={0} onClose={() => setViewing(null)} /> : null}
   </Sheet>;
 }
 
-function CommentRow({ comment, depth, currentUserId, canModerate, onReply, onEdit, onDelete, onReact }: {
+function CommentRow({ comment, depth, currentUserId, canModerate, onReply, onEdit, onDelete, onReact, onViewPhoto }: {
   comment: FeedComment; depth: number; currentUserId: string; canModerate: boolean;
-  onReply: () => void; onEdit: () => void; onDelete: () => void; onReact: (type: string) => void;
+  onReply: () => void; onEdit: () => void; onDelete: () => void; onReact: (type: string) => void; onViewPhoto: (url: string) => void;
 }) {
   const [picker, setPicker] = useState(false);
   const reactions = comment.reactions ?? [];
@@ -176,6 +208,7 @@ function CommentRow({ comment, depth, currentUserId, canModerate, onReply, onEdi
       <View style={s.bubble}>
         <Text style={[ui.bold, { fontSize: 13 }]}>{displayName(comment.author)}</Text>
         <RichText text={comment.content} maxLines={8} style={{ fontSize: 14, lineHeight: 20 }} />
+        {comment.media_url ? <Pressable onPress={() => onViewPhoto(comment.media_url!)} accessibilityRole="imagebutton" accessibilityLabel="Open photo"><Image source={{ uri: comment.media_url }} style={s.photo} resizeMode="cover" /></Pressable> : null}
         {reactions.length > 0 && <View style={s.countPill}>
           <Text style={{ fontSize: 11 }}>{top.map(([type]) => reactionFor(type)?.emoji).join('')}</Text>
           <Text style={[ui.caption, { fontSize: 11 }]}>{reactions.length}</Text>
@@ -209,7 +242,11 @@ const s = StyleSheet.create({
   composerWrap: { borderTopWidth: 1, borderTopColor: palette.border, paddingHorizontal: 12, paddingTop: 8, gap: 6 },
   replyBar: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: palette.mint, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 },
   composer: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
-  input: { flex: 1, maxHeight: 120, paddingTop: 10 },
+  input: { maxHeight: 120, paddingTop: 10 },
+  photo: { width: 180, maxWidth: '100%', aspectRatio: 4 / 3, borderRadius: 10, marginTop: 6, marginBottom: 4, backgroundColor: palette.mint },
+  photoRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  photoPreview: { width: 48, height: 48, borderRadius: 10, backgroundColor: palette.mint },
+  photoButton: { width: 36, height: 44, alignItems: 'center', justifyContent: 'center' },
   send: { width: 44, height: 44, borderRadius: 22, backgroundColor: palette.teal, alignItems: 'center', justifyContent: 'center' },
   disabled: { textAlign: 'center', padding: 14, borderTopWidth: 1, borderTopColor: palette.border },
 });

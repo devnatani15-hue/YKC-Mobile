@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { PasswordInput } from '@/design-system/password-input';
 import { fonts, palette } from '@/design-system/theme';
 import { ui } from '@/features/feed/presentation/feed-ui';
 import { tone } from '@/features/network/presentation/network-ui';
@@ -33,16 +34,16 @@ export function Field({ label, hint, error, icon, children }: { label: string; h
   </View>;
 }
 
-export function Input({ invalid, style, multiline, ...props }: TextInputProps & { invalid?: boolean }) {
+export function Input({ invalid, style, multiline, secureTextEntry, ...props }: TextInputProps & { invalid?: boolean }) {
   const [focused, setFocused] = useState(false);
-  return <TextInput
-    {...props}
-    multiline={multiline}
-    placeholderTextColor={palette.muted}
-    onFocus={e => { setFocused(true); props.onFocus?.(e); }}
-    onBlur={e => { setFocused(false); props.onBlur?.(e); }}
-    style={[s.input, multiline && s.multiline, focused && s.inputFocused, invalid && s.inputInvalid, props.editable === false && s.inputDisabled, style]}
-  />;
+  const inputProps: TextInputProps = {
+    ...props,
+    placeholderTextColor: palette.muted,
+    onFocus: e => { setFocused(true); props.onFocus?.(e); },
+    onBlur: e => { setFocused(false); props.onBlur?.(e); },
+    style: [s.input, multiline && s.multiline, focused && s.inputFocused, invalid && s.inputInvalid, props.editable === false && s.inputDisabled, style],
+  };
+  return secureTextEntry ? <PasswordInput {...inputProps} /> : <TextInput {...inputProps} multiline={multiline} />;
 }
 
 /** A labelled switch row (web: checkbox / toggle rows). */

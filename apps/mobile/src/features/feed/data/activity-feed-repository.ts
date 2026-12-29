@@ -7,11 +7,13 @@ import {
   type ActivityFeedQuery,
   type FeedComment,
   type FeedItem,
+  type FeedPerson,
   type FeedStats,
   type FeedTopic,
   type PollOption,
   type PostViewerState,
 } from '../domain/activity-feed';
+import type { FeaturedFields } from '../domain/featured';
 import { webApi } from './web-api';
 
 /**
@@ -162,17 +164,27 @@ export const unfollowPage = (pageSlug: string) =>
 export const reactToPost = (postId: string, reactionType: string) =>
   webApi<{ reactions: { user_id: string; reaction_type: string }[] }>(`/api/posts/${postId}/react`, { method: 'POST', body: { reaction_type: reactionType } });
 
-export const fetchTopReactors = (postId: string) =>
-  webApi<{ reactions: { id: string; user_id: string; reaction_type: string; profiles: { full_name: string | null; nickname: string | null; avatar_url: string | null } | null }[] }>(`/api/posts/${postId}/react?top=3`);
+export interface Reactor { id: string; user_id: string; reaction_type: string; person: FeedPerson | null }
+
+/** Everyone who reacted to a post. */
+export async function fetchReactors(postId: string): Promise<Reactor[]> {
+  const { data, error } = await supabase()
+    .from('post_reactions')
+    .select('id, user_id, reaction_type, person:profiles!post_reactions_user_id_fkey ( id, full_name, nickname, avatar_url )')
+    .eq('post_id', postId);
+  if (error) throw error;
+  return (data ?? []) as unknown as Reactor[];
+}
 
 export const fetchComments = (postId: string) =>
   webApi<{ comments: FeedComment[]; canModerate: boolean }>(`/api/posts/${postId}/comments`);
 
-export const addComment = (postId: string, content: string, parentCommentId: string | null = null) =>
-  webApi<{ comment: FeedComment }>(`/api/posts/${postId}/comments`, { method: 'POST', body: { content, parent_comment_id: parentCommentId } });
+export const addComment = (postId: string, content: string, parentCommentId: string | null = null, mediaUrl: string | null = null) =>
+  webApi<{ comment: FeedComment }>(`/api/posts/${postId}/comments`, { method: 'POST', body: { content, parent_comment_id: parentCommentId, media_url: mediaUrl } });
 
-export const editComment = (postId: string, commentId: string, content: string) =>
-  webApi<{ comment: FeedComment }>(`/api/posts/${postId}/comments`, { method: 'PATCH', body: { commentId, content } });
+/** `mediaUrl`: a new photo, '' to remove it, or undefined to keep it. */
+export const editComment = (postId: string, commentId: string, content: string, mediaUrl?: string) =>
+  webApi<{ comment: FeedComment }>(`/api/posts/${postId}/comments`, { method: 'PATCH', body: { commentId, content, media_url: mediaUrl } });
 
 export const deleteComment = (postId: string, commentId: string) =>
   webApi(`/api/posts/${postId}/comments?commentId=${encodeURIComponent(commentId)}`, { method: 'DELETE' });
@@ -193,15 +205,63 @@ export function deletePost(item: Pick<FeedItem, 'id' | 'group_id' | 'group' | 'p
   return webApi(path, { method: 'DELETE' });
 }
 
-export function reportPost(item: FeedItem, reason: string, description: string) {
-  const contentType = item.group_id || item.group ? 'group_post' : item.page_id || item.page ? 'page_post' : 'post';
-  return webApi('/api/reports', { method: 'POST', body: { content_type: contentType, content_id: item.id, author_id: item.author.id, reason, description: description.trim() || null } });
+export function reportPost(item: FeedItem, target: 'post' | 'member', reason: string, description: string) {
+  const postType = item.group_id || item.group ? 'group_post' : item.page_id || item.page ? 'page_post' : 'post';
+  const subject = target === 'member' ? { content_type: 'profile', content_id: item.author.id } : { content_type: postType, content_id: item.id };
+  return webApi('/api/reports', { method: 'POST', body: { ...subject, author_id: item.author.id, reason, description: description.trim() || null } });
 }
 
-/** Same endpoints as the web PostEditForm. Media is kept as is (sent back unchanged). */
-export function editPost(item: FeedItem, changes: { content: string; visibility: string }) {
+export type PostEdits = Partial<Pick<FeedItem, 'content' | 'visibility' | 'media_urls' | 'link_preview' | 'quote_text' | 'quote_author' | 'quote_source' | 'check_in_location'>> & {
+  type?: 'quote' | 'check_in';
+  check_in_coordinates?: { lat: number; lng: number } | null;
+  check_in_place_id?: string;
+  topic_id?: string;
+  /** Google place id, or null to clear the city. Leave out to keep it. */
+  feed_place_id?: string | null;
+};
+
+/** Same endpoints as the web PostEditForm. */
+export function editPost(item: Pick<FeedItem, 'id' | 'group_id' | 'group' | 'page_id' | 'page'>, body: PostEdits) {
   const path = item.group_id || item.group ? `/api/groups/posts/${item.id}/edit` : item.page_id || item.page ? `/api/pages/posts/${item.id}` : `/api/posts/${item.id}/edit`;
-  const body: Record<string, unknown> = { content: changes.content, media_urls: item.media_urls ?? [], visibility: changes.visibility };
-  if (item.quote_text) Object.assign(body, { type: 'quote', quote_text: item.quote_text, quote_author: item.quote_author, quote_source: item.quote_source });
   return webApi<{ post?: Partial<FeedItem> }>(path, { method: 'PATCH', body });
+}
+
+export const setCommentsEnabled = (postId: string, commentsEnabled: boolean) =>
+  webApi(`/api/posts/${postId}`, { method: 'PATCH', body: { commentsEnabled } });
+
+/**
+ * Featured details for the Page posts in a batch (web: enrichFeedFeaturedFields). Optional extras:
+ * failures return nothing, so the feed never waits on or breaks because of them.
+ */
+export async function fetchFeaturedFields(items: FeedItem[]): Promise<Record<string, FeaturedFields>> {
+  const ids = items.filter(item => item.page_id || item.page).map(item => item.id);
+  if (!ids.length) return {};
+  try {
+    const { fields } = await webApi<{ fields?: Record<string, FeaturedFields> }>(`/api/feed/featured-fields?ids=${encodeURIComponent(ids.join(','))}`);
+    return fields ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/** Website path for an @mention, looked up only when it is tapped: member, then Page, then group. */
+export async function findMentionPath(mention: string): Promise<string | null> {
+  const name = mention.replace(/^@/, '').replace(/[.,;:!?]+$/, '');
+  // "@maya Thanks" may capture the next word, so try the longer name first, then the first word.
+  for (const key of new Set([name, name.split(/\s/)[0]])) {
+    const db = supabase();
+    const [member, pageBySlug, pageByName, groupBySlug, groupByName] = await Promise.all([
+      db.from('public_profiles').select('nickname').eq('nickname', key).limit(1),
+      db.from('pages').select('slug').eq('is_active', true).eq('slug', key).limit(1),
+      db.from('pages').select('slug').eq('is_active', true).eq('name', key).limit(1),
+      db.from('groups').select('slug').eq('slug', key).limit(1),
+      db.from('groups').select('slug').eq('name', key).limit(1),
+    ]);
+    if (member.data?.[0]) return `/dashboard/profile/${encodeURIComponent(member.data[0].nickname)}`;
+    const page = pageBySlug.data?.[0] ?? pageByName.data?.[0];
+    if (page) return `/pages/${page.slug}`;
+    const group = groupBySlug.data?.[0] ?? groupByName.data?.[0];
+    if (group) return `/dashboard/groups/${group.slug}`;
+  }
+  return null;
 }

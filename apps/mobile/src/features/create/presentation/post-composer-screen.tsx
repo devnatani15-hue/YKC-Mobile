@@ -4,7 +4,6 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import * as ImagePicker from 'expo-image-picker';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { fonts, palette } from '@/design-system/theme';
 import { useAuth } from '@/features/identity/presentation/auth-provider';
@@ -31,6 +30,7 @@ import {
   type Visibility,
 } from '../domain/composer';
 import { createPost, fetchComposerProfile, fetchComposerTopics, searchCities, searchPlaces, unfurlLink, uploadPostMedia, type CreatePostBody } from '../data/composer-repository';
+import { pickMedia as pickFromLibrary } from '../data/pick-media';
 import { useLinkPreview } from './use-link-preview';
 import { MentionInput } from './mention-input';
 import { SuggestInput } from './suggest-input';
@@ -137,29 +137,12 @@ function PostComposer({ mode: initialMode = 'regular', attach, poll: openPoll, v
 
   // ---- Media ----
   const pickMedia = useCallback(async (kind: 'all' | 'photo' | 'video') => {
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      toast.show('Allow photo library access in Settings to add photos and videos.', 'error');
-      return;
+    try {
+      const picked = await pickFromLibrary(kind);
+      if (picked.length) setMedia(prev => [...prev, ...picked]);
+    } catch (e) {
+      toast.show(errorMessage(e), 'error');
     }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: kind === 'photo' ? ['images'] : kind === 'video' ? ['videos'] : ['images', 'videos'],
-      allowsMultipleSelection: true,
-      quality: 1,
-    });
-    if (result.canceled) return;
-    const picked: PickedMedia[] = result.assets.map((asset, i) => {
-      const isVideo = asset.type === 'video' || asset.mimeType?.startsWith('video/') === true;
-      const fallbackName = `${isVideo ? 'video' : 'photo'}-${Date.now()}-${i}.${isVideo ? 'mp4' : 'jpg'}`;
-      return {
-        uri: asset.uri,
-        name: asset.fileName || fallbackName,
-        mimeType: asset.mimeType || (isVideo ? 'video/mp4' : 'image/jpeg'),
-        size: asset.fileSize ?? null,
-        kind: isVideo ? 'video' : 'image',
-      };
-    });
-    setMedia(prev => [...prev, ...picked]);
   }, [toast]);
 
   // Create hub shortcuts: open the picker / poll / video link box once on arrival.

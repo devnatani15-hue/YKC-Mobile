@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type PropsWithChildren, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type PropsWithChildren, type ReactElement, type ReactNode } from 'react';
 import {
   Animated,
   FlatList,
@@ -119,12 +119,13 @@ export function useControlledPlayer(url: string, shouldPlay: boolean, muted: boo
  * Video in a feed card: plays muted when it is the most visible post, pauses when scrolled away.
  * Tap = sound on/off, double tap = like, hold = pause, expand = full-screen Videos.
  */
-export function FeedVideo({ url, postId, index, width, onDoubleTap, onExpand }: {
-  url: string; postId: string; index: number; width: number; onDoubleTap: () => void; onExpand: () => void;
+export function FeedVideo({ url, postId, current, width, height, onDoubleTap, onExpand }: {
+  /** The slide on screen; only it plays. `height` fixes the frame when several videos share it. */
+  url: string; postId: string; current: boolean; width: number; height?: number; onDoubleTap: () => void; onExpand: () => void;
 }) {
   const { activeKey, muted, setMuted, enabled } = usePlayback();
   const [held, setHeld] = useState(false);
-  const shouldPlay = enabled && activeKey === postId && index === 0 && !held;
+  const shouldPlay = enabled && activeKey === postId && current && !held;
   const { player, isPlaying, ratio } = useControlledPlayer(url, shouldPlay, muted);
   const { burst, heart } = useHeartBurst();
   const [flash] = useState(() => new Animated.Value(0));
@@ -141,7 +142,7 @@ export function FeedVideo({ url, postId, index, width, onDoubleTap, onExpand }: 
   });
   // The tap surface and the expand button are siblings: a button inside a button is invalid
   // on web (<button> in <button>) and confuses screen readers on phones.
-  return <View style={[m.videoFrame, { width, height: width / frameRatio }]}>
+  return <View style={[m.videoFrame, { width, height: height ?? width / frameRatio }]}>
     <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} fullscreenOptions={{ enable: false }} pointerEvents="none" />
     {!isPlaying && !shouldPlay && <View style={[StyleSheet.absoluteFill, m.center]} pointerEvents="none"><View style={m.playBadge}><Ionicons name="play" size={30} color="white" /></View></View>}
     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, m.center, { opacity: flash }]}>
@@ -167,49 +168,85 @@ export function FeedVideo({ url, postId, index, width, onDoubleTap, onExpand }: 
   </View>;
 }
 
-/** Instagram-style swipeable photos: snaps per photo, dots and "2/5" counter, double tap to like. */
+/** Sideways pager for photos and videos: snaps per item, "2/5" counter, dots, and arrows for mouse users on web. */
+function MediaPager({ urls, width, height, index, onIndexChange, renderSlide, overlay }: {
+  urls: string[]; width: number; height: number; index: number; onIndexChange: (index: number) => void;
+  renderSlide: (url: string, index: number) => ReactElement; overlay?: ReactNode;
+}) {
+  const list = useRef<FlatList<string>>(null);
+  const many = urls.length > 1;
+  // onScroll rather than onMomentumScrollEnd, which never fires on web.
+  const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const next = Math.min(urls.length - 1, Math.max(0, Math.round(event.nativeEvent.contentOffset.x / width)));
+    if (next !== index) { onIndexChange(next); haptic.tap(); }
+  };
+  const arrow = (step: -1 | 1) => <Pressable onPress={() => list.current?.scrollToIndex({ index: index + step, animated: true })} style={[m.arrow, { top: height / 2 - 18 }, step < 0 ? { left: 10 } : { right: 10 }]} accessibilityRole="button" accessibilityLabel={step < 0 ? 'Previous' : 'Next'}>
+    <Ionicons name={step < 0 ? 'chevron-back' : 'chevron-forward'} size={20} color="white" />
+  </Pressable>;
+  return <View>
+    <View style={[m.photoFrame, { width, height }]}>
+      <FlatList
+        ref={list}
+        data={urls}
+        extraData={index}
+        horizontal
+        pagingEnabled
+        nestedScrollEnabled
+        scrollEnabled={many}
+        showsHorizontalScrollIndicator={false}
+        onScroll={onScroll}
+        scrollEventThrottle={32}
+        initialNumToRender={1}
+        windowSize={3}
+        keyExtractor={(url, i) => url + i}
+        getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
+        renderItem={({ item, index: i }) => renderSlide(item, i)}
+      />
+      {overlay}
+      {many && <View style={m.counter} pointerEvents="none"><Text style={m.counterText}>{index + 1}/{urls.length}</Text></View>}
+      {many && Platform.OS === 'web' && index > 0 && arrow(-1)}
+      {many && Platform.OS === 'web' && index < urls.length - 1 && arrow(1)}
+    </View>
+    {many && <View style={m.dots} accessibilityElementsHidden>
+      {urls.slice(0, 10).map((u, i) => <View key={u + i} style={[m.dot, i === index && m.dotOn]} />)}
+    </View>}
+  </View>;
+}
+
+/** Instagram-style swipeable photos: tap for full screen, double tap to like. */
 export function PhotoCarousel({ urls, width, onDoubleTap }: { urls: string[]; width: number; onDoubleTap: () => void }) {
   const [index, setIndex] = useState(0);
   const [viewerAt, setViewerAt] = useState<number | null>(null);
   const [ratio, setRatio] = useState(urls.length > 1 ? 0.8 : 4 / 3);
   const { burst, heart } = useHeartBurst();
+  const first = urls[0];
   useEffect(() => {
     let active = true;
-    Image.getSize(urls[0], (w, h) => { if (active && w && h) setRatio(Math.min(Math.max(w / h, 0.8), 1.91)); }, () => {});
+    Image.getSize(first, (w, h) => { if (active && w && h) setRatio(Math.min(Math.max(w / h, 0.8), 1.91)); }, () => {});
     return () => { active = false; };
-  }, [urls]);
+  }, [first]);
   const height = width / ratio;
   const onPress = useTaps({
     onSingle: () => setViewerAt(index),
     onDouble: () => { burst(); haptic.like(); onDoubleTap(); },
   });
-  const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const next = Math.round(event.nativeEvent.contentOffset.x / width);
-    if (next !== index) { setIndex(next); haptic.tap(); }
-  };
-  return <View>
-    <View style={[m.photoFrame, { width, height }]}>
-      <FlatList
-        data={urls}
-        horizontal
-        pagingEnabled
-        nestedScrollEnabled
-        showsHorizontalScrollIndicator={false}
-        onMomentumScrollEnd={onScroll}
-        keyExtractor={(url, i) => url + i}
-        getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
-        renderItem={({ item, index: i }) => <Pressable onPress={onPress} accessibilityRole="imagebutton" accessibilityLabel={`Photo ${i + 1} of ${urls.length}. Double tap to like`}>
-          <Image source={{ uri: item }} style={{ width, height, backgroundColor: palette.mint }} resizeMode="cover" />
-        </Pressable>}
-      />
-      {heart}
-      {urls.length > 1 && <View style={m.counter} pointerEvents="none"><Text style={m.counterText}>{index + 1}/{urls.length}</Text></View>}
-    </View>
-    {urls.length > 1 && <View style={m.dots} accessibilityElementsHidden>
-      {urls.slice(0, 10).map((u, i) => <View key={u + i} style={[m.dot, i === index && m.dotOn]} />)}
-    </View>}
-    <PhotoViewer urls={urls} index={viewerAt} onClose={() => setViewerAt(null)} />
-  </View>;
+  return <>
+    <MediaPager urls={urls} width={width} height={height} index={index} onIndexChange={setIndex} overlay={heart} renderSlide={(url, i) => (
+      <Pressable onPress={onPress} accessibilityRole="imagebutton" accessibilityLabel={`Photo ${i + 1} of ${urls.length}. Double tap to like`}>
+        <Image source={{ uri: url }} style={{ width, height, backgroundColor: palette.mint }} resizeMode="cover" />
+      </Pressable>
+    )} />
+    {viewerAt !== null ? <PhotoViewer urls={urls} index={viewerAt} onClose={() => setViewerAt(null)} /> : null}
+  </>;
+}
+
+/** One video as is; several share a 4:5 frame and are swiped through, with only the visible one playing. */
+export function VideoCarousel({ urls, ...video }: { urls: string[]; postId: string; width: number; onDoubleTap: () => void; onExpand: () => void }) {
+  const [index, setIndex] = useState(0);
+  if (urls.length === 1) return <FeedVideo {...video} url={urls[0]} current />;
+  const height = video.width / 0.8;
+  return <MediaPager urls={urls} width={video.width} height={height} index={index} onIndexChange={setIndex}
+    renderSlide={(url, i) => <FeedVideo {...video} url={url} height={height} current={i === index} />} />;
 }
 
 /** Full-screen photos: swipe sideways, pinch or double tap to zoom, drag down to close. */
@@ -341,7 +378,8 @@ const m = StyleSheet.create({
   cornerButton: { position: 'absolute', width: 30, height: 30, borderRadius: 15, backgroundColor: '#000000AA', alignItems: 'center', justifyContent: 'center' },
   progressTrack: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 3, backgroundColor: '#FFFFFF40' },
   progressFill: { height: 3, backgroundColor: 'white' },
-  counter: { position: 'absolute', top: 10, right: 10, backgroundColor: '#000000AA', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },
+  arrow: { position: 'absolute', width: 36, height: 36, borderRadius: 18, backgroundColor: '#00000088', alignItems: 'center', justifyContent: 'center' },
+  counter: { position: 'absolute', top: 10, left: 10, backgroundColor: '#000000AA', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },
   counterText: { fontFamily: fonts.bold, fontSize: 12, color: 'white' },
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 5, paddingTop: 8 },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: palette.border },
