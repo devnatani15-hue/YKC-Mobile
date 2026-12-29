@@ -6,6 +6,11 @@ export type PostDraft = z.infer<typeof postDraftSchema>;
 export const signupRoles = ['volunteer', 'student', 'community_enthusiast', 'non_profit', 'business_member'] as const;
 export type SignupRole = (typeof signupRoles)[number];
 
+export const signupAgeRanges = ['under_18', '19_30', '31_50', 'over_50'] as const;
+export type SignupAgeRange = (typeof signupAgeRanges)[number];
+
+export const UNDER_13_SIGNUP_ERROR = 'You must be at least 13 years old to create a Your Kindness Corner account.';
+
 export const loginSchema = z.object({
   email: z.string().trim().email('Enter a valid email address.'),
   password: z.string().min(1, 'Enter your password.'),
@@ -18,6 +23,10 @@ export const registerSchema = z.object({
   email: z.string().trim().email('Enter a valid email address.'),
   password: z.string().min(8, 'Password must be at least 8 characters.'),
   role: z.enum(signupRoles, { errorMap: () => ({ message: 'Choose how you want to join.' }) }),
+  mobile: z.string().trim().min(8, 'Mobile number is required.').regex(/^\+?[0-9\s()-]{8,20}$/, 'Enter a valid mobile number.'),
+  address: z.string().trim().min(2, 'Enter your city or location.').max(200),
+  ageRange: z.union([z.enum(signupAgeRanges), z.literal('')]).optional(),
+  confirmAge13Plus: z.boolean().refine(value => value === true, { message: UNDER_13_SIGNUP_ERROR }),
 });
 export type RegisterInput = z.infer<typeof registerSchema>;
 

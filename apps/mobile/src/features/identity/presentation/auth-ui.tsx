@@ -24,7 +24,7 @@ export function AuthField({ label, value, onChangeText, placeholder, secureTextE
   onChangeText: (value: string) => void;
   placeholder?: string;
   secureTextEntry?: boolean;
-  keyboardType?: 'default' | 'email-address';
+  keyboardType?: 'default' | 'email-address' | 'phone-pad';
   autoCapitalize?: 'none' | 'words';
   error?: string;
 }) {

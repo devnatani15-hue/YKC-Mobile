@@ -1,16 +1,14 @@
 import { useState } from 'react';
-import { Platform } from 'react-native';
 import { useRouter } from 'expo-router';
-import * as Linking from 'expo-linking';
 import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { forgotPasswordSchema, type ForgotPasswordInput } from '@ykc/validation';
 import { AuthButton, AuthField, AuthFooter, AuthMessage, AuthScreen, AuthTextLink } from './auth-ui';
 import { useAuth } from './auth-provider';
+import { authRedirectUrl } from '../domain/auth-redirect';
 
 function resetRedirectUrl() {
-  if (Platform.OS === 'web' && typeof window !== 'undefined') return `${window.location.origin}/reset-password`;
-  return Linking.createURL('/reset-password');
+  return authRedirectUrl('/reset-password');
 }
 
 export function ForgotPasswordScreen() {

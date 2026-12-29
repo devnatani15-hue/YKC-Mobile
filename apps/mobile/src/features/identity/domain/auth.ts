@@ -19,6 +19,8 @@ export interface AuthRepository {
   signUp(input: RegisterInput): Promise<{ session: AuthSession | null; needsEmailConfirmation: boolean }>;
   signOut(): Promise<void>;
   requestPasswordReset(email: string, redirectTo: string): Promise<void>;
+  resendConfirmation(email: string, redirectTo: string): Promise<void>;
+  createSessionFromUrl(url: string): Promise<AuthSession | null>;
   updatePassword(password: string): Promise<void>;
 }
 

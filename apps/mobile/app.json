@@ -18,7 +18,7 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.aadhya_goyal.ykcmobile"
+      "package": "com.harsh9549340865steam.ykcmobile"
     },
     "web": {
       "output": "single",
@@ -55,7 +55,7 @@
         }
       },
       "eas": {
-        "projectId": "42a1db6b-090c-4125-9117-64906ba1dbe4"
+        "projectId": "64a77347-f332-4306-907b-21c4c12be37e"
       }
     }
   }

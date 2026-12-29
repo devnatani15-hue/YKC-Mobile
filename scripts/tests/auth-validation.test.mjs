@@ -9,10 +9,13 @@ test('login requires a valid email and password', () => {
 });
 
 test('register requires name, username, email, password and role', () => {
-  const valid = { fullName: 'Maya Chen', nickname: 'maya_c', email: 'maya@example.com', password: 'secret123', role: 'volunteer' };
+  const valid = { fullName: 'Maya Chen', nickname: 'maya_c', email: 'maya@example.com', password: 'secret123', role: 'volunteer', mobile: '+14165550123', address: 'Toronto', confirmAge13Plus: true };
   assert.equal(registerSchema.safeParse(valid).success, true);
   assert.equal(registerSchema.safeParse({ ...valid, nickname: 'no' }).success, false);
   assert.equal(registerSchema.safeParse({ ...valid, password: 'short' }).success, false);
+  assert.equal(registerSchema.safeParse({ ...valid, confirmAge13Plus: false }).success, false);
+  assert.equal(registerSchema.safeParse({ ...valid, mobile: '' }).success, false);
+  assert.equal(registerSchema.safeParse({ ...valid, address: '' }).success, false);
 });
 
 test('forgot and reset password schemas validate recovery input', () => {

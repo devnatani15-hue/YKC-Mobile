@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, type PropsWithChildren } from 'react';
+import * as Linking from 'expo-linking';
 import { useQueryClient } from '@tanstack/react-query';
 import { supabaseAuthRepository } from '../data/supabase-auth-repository';
 import type { AuthSession, RegisterInput } from '../domain/auth';
@@ -13,6 +14,7 @@ interface AuthContextValue {
   signUp: (input: RegisterInput) => Promise<{ needsEmailConfirmation: boolean }>;
   signOut: () => Promise<void>;
   requestPasswordReset: (email: string, redirectTo: string) => Promise<void>;
+  resendConfirmation: (email: string, redirectTo: string) => Promise<void>;
   updatePassword: (password: string) => Promise<void>;
 }
 
@@ -28,24 +30,47 @@ export function AuthProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     if (!configured) return;
     let active = true;
-    void supabaseAuthRepository.getSession().then(current => {
+
+    const applyUrl = async (url: string | null) => {
+      if (!url) return;
+      try {
+        const next = await supabaseAuthRepository.createSessionFromUrl(url);
+        if (!active || !next) return;
+        setSession(next);
+        if (url.includes('type=recovery') || url.includes('reset-password')) setRecoveringPassword(true);
+      } catch {
+        // Invalid or already-used links stay on the current auth screen.
+      }
+    };
+
+    void (async () => {
+      await applyUrl(await Linking.getInitialURL());
       if (!active) return;
-      setSession(current);
-      setLoading(false);
-    }).catch(() => {
-      if (!active) return;
-      setSession(null);
-      setLoading(false);
-    });
+      try {
+        const current = await supabaseAuthRepository.getSession();
+        if (!active) return;
+        setSession(current);
+      } catch {
+        if (!active) return;
+        setSession(null);
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+
     const unsubscribe = supabaseAuthRepository.onAuthStateChange((next, event) => {
       setSession(next);
       setRecoveringPassword(event === 'PASSWORD_RECOVERY');
       setLoading(false);
       if (!next) queryClient.clear();
     });
+    const linking = Linking.addEventListener('url', ({ url }) => {
+      void applyUrl(url);
+    });
     return () => {
       active = false;
       unsubscribe();
+      linking.remove();
     };
   }, [configured, queryClient]);
 
@@ -68,6 +93,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       setSession(null);
     },
     requestPasswordReset: (email, redirectTo) => supabaseAuthRepository.requestPasswordReset(email, redirectTo),
+    resendConfirmation: (email, redirectTo) => supabaseAuthRepository.resendConfirmation(email, redirectTo),
     updatePassword: async password => {
       await supabaseAuthRepository.updatePassword(password);
       setRecoveringPassword(false);

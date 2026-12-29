@@ -30,7 +30,7 @@ export function LoginScreen() {
     }
   });
 
-  return <AuthScreen title="Welcome back." subtitle="Log in to open your dashboard.">
+  return <AuthScreen title="Welcome back." subtitle="Use the same email and password as the website.">
     <Controller control={form.control} name="email" render={({ field, fieldState }) => (
       <AuthField label="Email address" value={field.value} onChangeText={field.onChange} placeholder="you@example.com" keyboardType="email-address" error={fieldState.error?.message} />
     )} />
