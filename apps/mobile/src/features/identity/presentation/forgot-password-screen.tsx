@@ -5,11 +5,6 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { forgotPasswordSchema, type ForgotPasswordInput } from '@ykc/validation';
 import { AuthButton, AuthField, AuthFooter, AuthMessage, AuthScreen, AuthTextLink } from './auth-ui';
 import { useAuth } from './auth-provider';
-import { authRedirectUrl } from '../domain/auth-redirect';
-
-function resetRedirectUrl() {
-  return authRedirectUrl('/reset-password');
-}
 
 export function ForgotPasswordScreen() {
   const router = useRouter();
@@ -27,7 +22,7 @@ export function ForgotPasswordScreen() {
     }
     setSubmitting(true);
     try {
-      await requestPasswordReset(values.email, resetRedirectUrl());
+      await requestPasswordReset(values.email);
       setSent(true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to send a reset email.');
@@ -41,7 +36,7 @@ export function ForgotPasswordScreen() {
       <AuthField label="Email address" value={field.value} onChangeText={field.onChange} placeholder="you@example.com" keyboardType="email-address" error={fieldState.error?.message} />
     )} />
     {error ? <AuthMessage>{error}</AuthMessage> : null}
-    {sent ? <AuthMessage tone="success">If that email is registered, a reset link is on its way. Open the link to choose a new password.</AuthMessage> : null}
+    {sent ? <AuthMessage tone="success">If that email is registered, a reset link is on its way. Open the link on this phone to choose a new password.</AuthMessage> : null}
     <AuthButton title="Send reset link" loading={submitting} onPress={() => void onSubmit()} />
     <AuthFooter>
       <AuthTextLink label="Back to Log In" onPress={() => router.push('/login')} />

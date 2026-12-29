@@ -20,6 +20,7 @@ export default function RootLayout() {
         <Stack.Screen name="register" />
         <Stack.Screen name="forgot-password" />
         <Stack.Screen name="reset-password" />
+        <Stack.Screen name="auth/reset-password" />
         <Stack.Screen name="confirm-email" />
         <Stack.Screen name="account" />
         <Stack.Screen name="(tabs)" />

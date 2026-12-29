@@ -1,7 +1,8 @@
 import type { Session, User } from '@supabase/supabase-js';
 import * as Linking from 'expo-linking';
 import { AuthError, type AuthRepository, type AuthSession, type RegisterInput } from '../domain/auth';
-import { authRedirectUrl } from '../domain/auth-redirect';
+import { authRedirectUrl, INVALID_RESET_LINK_MESSAGE, isPasswordRecoveryUrl } from '../domain/auth-redirect';
+import { getYkcApiBaseUrl } from '@/infrastructure/auth/env';
 import { getSupabaseClient } from '@/infrastructure/auth/supabase-client';
 import { clearPendingProfile, readPendingProfile, savePendingProfile } from './pending-profile';
 
@@ -77,7 +78,13 @@ function paramsFromUrl(url: string) {
     type: read('type'),
     accessToken: read('access_token'),
     refreshToken: read('refresh_token'),
+    error: read('error') || read('error_code'),
   };
+}
+
+function failLink(url: string, error: { message: string } | null, fallback: string): never {
+  if (isPasswordRecoveryUrl(url)) throw new AuthError(INVALID_RESET_LINK_MESSAGE);
+  fail(error, fallback);
 }
 
 export const supabaseAuthRepository: AuthRepository = {
@@ -141,9 +148,16 @@ export const supabaseAuthRepository: AuthRepository = {
     const { error } = await getSupabaseClient().auth.signOut();
     if (error) fail(error, 'Unable to sign out.');
   },
-  async requestPasswordReset(email, redirectTo) {
-    const { error } = await getSupabaseClient().auth.resetPasswordForEmail(email, { redirectTo });
-    if (error) fail(error, 'Unable to send a reset email.');
+  async requestPasswordReset(email) {
+    const response = await fetch(`${getYkcApiBaseUrl()}/api/auth/forgot-password`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }),
+    });
+    const payload = (await response.json().catch(() => null)) as { error?: string } | null;
+    if (!response.ok) {
+      throw new AuthError(payload?.error || 'Unable to send a reset email.');
+    }
   },
   async resendConfirmation(email, redirectTo) {
     const { error } = await getSupabaseClient().auth.resend({
@@ -156,18 +170,19 @@ export const supabaseAuthRepository: AuthRepository = {
   async createSessionFromUrl(url) {
     const params = paramsFromUrl(url);
     const supabase = getSupabaseClient();
+    if (params.error) failLink(url, { message: params.error }, 'Unable to confirm your email.');
     if (params.code) {
       const { data, error } = await supabase.auth.exchangeCodeForSession(params.code);
-      if (error) fail(error, 'Unable to confirm your email.');
+      if (error) failLink(url, error, 'Unable to confirm your email.');
       if (data.session?.user) await ensureOwnProfile(data.session.user);
       return toSession(data.session);
     }
-    if (params.tokenHash && params.type) {
+    if (params.tokenHash && (params.type || isPasswordRecoveryUrl(url))) {
       const { data, error } = await supabase.auth.verifyOtp({
         token_hash: params.tokenHash,
-        type: params.type as 'signup' | 'email' | 'recovery' | 'invite' | 'magiclink' | 'email_change',
+        type: (params.type || 'recovery') as 'signup' | 'email' | 'recovery' | 'invite' | 'magiclink' | 'email_change',
       });
-      if (error) fail(error, 'Unable to confirm your email.');
+      if (error) failLink(url, error, 'Unable to confirm your email.');
       if (data.session?.user) await ensureOwnProfile(data.session.user);
       return toSession(data.session);
     }
@@ -176,9 +191,12 @@ export const supabaseAuthRepository: AuthRepository = {
         access_token: params.accessToken,
         refresh_token: params.refreshToken,
       });
-      if (error) fail(error, 'Unable to confirm your email.');
+      if (error) failLink(url, error, 'Unable to confirm your email.');
       if (data.session?.user) await ensureOwnProfile(data.session.user);
       return toSession(data.session);
+    }
+    if (isPasswordRecoveryUrl(url) && (params.tokenHash || params.code || url.includes('error='))) {
+      throw new AuthError(INVALID_RESET_LINK_MESSAGE);
     }
     return null;
   },

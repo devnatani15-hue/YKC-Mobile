@@ -78,6 +78,6 @@ export async function webApiResponse<T = Record<string, unknown>>(
 
 /** Public website link (shared outside the app), never the local API host. */
 export const siteUrl = (path: string) => {
-  const base = process.env.EXPO_PUBLIC_SITE_URL?.trim().replace(/\/$/, '') || 'https://yourkindnesscorner.com';
+  const base = process.env.EXPO_PUBLIC_SITE_URL?.trim().replace(/\/$/, '') || 'https://your-kindness-corner-git-development-your-kindness-corner.vercel.app';
   return `${base}${path}`;
 };

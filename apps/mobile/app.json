@@ -8,17 +8,46 @@
     "scheme": "ykc",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/images/icon.png",
+      "associatedDomains": [
+        "applinks:yourkindnesscorner.com",
+        "applinks:www.yourkindnesscorner.com",
+        "applinks:your-kindness-corner-git-development-your-kindness-corner.vercel.app"
+      ]
     },
     "android": {
+      "icon": "./assets/images/icon.png",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.harsh9549340865steam.ykcmobile"
+      "package": "com.harsh9549340865steam.ykcmobile",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": false,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "yourkindnesscorner.com",
+              "pathPrefix": "/auth/reset-password"
+            },
+            {
+              "scheme": "https",
+              "host": "www.yourkindnesscorner.com",
+              "pathPrefix": "/auth/reset-password"
+            },
+            {
+              "scheme": "https",
+              "host": "your-kindness-corner-git-development-your-kindness-corner.vercel.app",
+              "pathPrefix": "/auth/reset-password"
+            }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ]
     },
     "web": {
       "output": "single",

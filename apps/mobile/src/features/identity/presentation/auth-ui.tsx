@@ -52,8 +52,8 @@ export function AuthButton({ title, onPress, loading, variant = 'primary' }: { t
   </Pressable>;
 }
 
-export function AuthMessage({ children, tone = 'error' }: { children: ReactNode; tone?: 'error' | 'success' }) {
-  return <Text style={[s.message, tone === 'success' ? s.success : s.error]}>{children}</Text>;
+export function AuthMessage({ children, tone = 'error' }: { children: ReactNode; tone?: 'error' | 'success' | 'info' }) {
+  return <Text style={[s.message, tone === 'success' ? s.success : tone === 'info' ? s.info : s.error]}>{children}</Text>;
 }
 
 export function AuthFooter({ children }: PropsWithChildren) {
@@ -83,6 +83,7 @@ const s = StyleSheet.create({
   secondaryText: { color: palette.teal },
   error: { fontFamily: fonts.regular, color: '#B42318', fontSize: 12, marginTop: 4 },
   success: { color: palette.teal },
+  info: { color: palette.muted },
   message: { marginBottom: 8, lineHeight: 20 },
   footer: { marginTop: 16, gap: 10, alignItems: 'center' },
   link: { fontFamily: fonts.bold, color: palette.teal, fontSize: 14 },
