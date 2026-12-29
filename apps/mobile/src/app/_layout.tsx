@@ -36,6 +36,8 @@ export default function RootLayout() {
         <Stack.Screen name="directory" />
         <Stack.Screen name="page-invites" />
         <Stack.Screen name="browse/[kind]" />
+        <Stack.Screen name="latest/[kind]" />
+        <Stack.Screen name="post/[id]" />
         <Stack.Screen name="volunteer-hub" />
         <Stack.Screen name="log-hours" />
         <Stack.Screen name="passport" />

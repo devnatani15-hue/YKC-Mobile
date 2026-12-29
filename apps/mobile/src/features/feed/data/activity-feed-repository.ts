@@ -77,6 +77,13 @@ export async function fetchActivityFeedPage(query: ActivityFeedQuery, cursor: Ac
   };
 }
 
+/** One post with its reactions, poll and link preview, or null when this member can't see it (web: /dashboard/post/[id]). */
+export async function fetchPost(postId: string): Promise<FeedItem | null> {
+  const { data, error } = await supabase().rpc('get_post_detail', { p_post_id: postId, p_user_id: await currentUserId() });
+  if (error) throw error;
+  return data ? (await enrichEventImages([data as FeedItem]))[0] : null;
+}
+
 /** Same query as GET /api/topics?context=filter&surface=activity. */
 export async function fetchFeedTopics(): Promise<FeedTopic[]> {
   const { data, error } = await supabase()

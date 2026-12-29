@@ -40,6 +40,16 @@ export async function fetchEvents(when: 'upcoming' | 'previous', limit = 60): Pr
   return (data ?? []).map(toEvent);
 }
 
+/** Most recently added events that haven't passed (web: Member Home, Latest Events). */
+export async function fetchNewestEvents(limit: number): Promise<DiscoverEvent[]> {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const { data, error } = await db().from('events').select(EVENT_FIELDS).eq('status', 'published')
+    .gte('start_date', today.toISOString()).order('created_at', { ascending: false }).limit(limit);
+  if (error) throw error;
+  return (data ?? []).map(toEvent);
+}
+
 export async function fetchEvent(id: string): Promise<DiscoverEvent | null> {
   const { data, error } = await db().from('events').select(EVENT_FIELDS).eq('id', id).maybeSingle();
   if (error) throw error;

@@ -21,7 +21,7 @@ export function Tag({ label, color = palette.teal, background = tone.tealSoft }:
   return <View style={[d.tag, { backgroundColor: background }]}><Text style={[d.tagText, { color }]} numberOfLines={1}>{label}</Text></View>;
 }
 
-function Card({ width, onPress, label, children }: { width: number; onPress: () => void; label: string; children: ReactNode }) {
+function Card({ width, onPress, label, children }: { width: number | '100%'; onPress: () => void; label: string; children: ReactNode }) {
   return <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => [d.card, { width }, pressed && { opacity: 0.9 }]}>{children}</Pressable>;
 }
 
@@ -95,7 +95,7 @@ export function GroupCard({ group, width, membership, onPress }: { group: Group;
   </Card>;
 }
 
-export function StoryCard({ story, width, onPress }: { story: Story; width: number; onPress: () => void }) {
+export function StoryCard({ story, width, onPress }: { story: Story; width: number | '100%'; onPress: () => void }) {
   const excerpt = stripHtml(story.excerpt || story.content);
   return <Card width={width} onPress={onPress} label={`Story: ${story.title}`}>
     <Cover uri={story.featured_image_url} icon="book-outline" />
