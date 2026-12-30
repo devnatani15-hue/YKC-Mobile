@@ -1,6 +1,7 @@
 import { getSupabaseClient } from '@/infrastructure/auth/supabase-client';
 import { webApi, webApiResponse, WebApiError } from '@/features/feed/data/web-api';
 import type { LinkPreview } from '@/features/feed/domain/activity-feed';
+import { reelPaths } from '../domain/reel';
 import { disguisedMediaError, type CheckInPlace, type CityChoice, type ComposerTopic, type PickedMedia } from '../domain/composer';
 
 /**
@@ -47,7 +48,8 @@ export async function uploadMedia(folder: string, media: PickedMedia[], onProgre
     const disguised = disguisedMediaError(file.name, file.mimeType, new Uint8Array(body, 0, Math.min(32, body.byteLength)));
     if (disguised) throw new Error(disguised);
     const ext = file.name.includes('.') ? file.name.split('.').pop() : file.kind === 'video' ? 'mp4' : 'jpg';
-    const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(7)}.${ext}`;
+    const base = `${folder}/${Date.now()}-${Math.random().toString(36).slice(7)}`;
+    const path = file.reel && await uploadCover(base, file.reel.cover) ? reelPaths(base).video : `${base}.${ext}`;
     const { error } = await supabase().storage.from('ykc-media').upload(path, body, { contentType: file.mimeType });
     if (error) {
       const sizeMb = ((file.size ?? body.byteLength) / (1024 * 1024)).toFixed(1);
@@ -57,6 +59,17 @@ export async function uploadMedia(folder: string, media: PickedMedia[], onProgre
     onProgress?.(i + 1);
   }
   return urls;
+}
+
+/** The reel's cover goes first; without it the video is still posted, under an ordinary name (web: uploadPostMedia). */
+async function uploadCover(base: string, uri: string): Promise<boolean> {
+  try {
+    const body = await (await fetch(uri)).arrayBuffer();
+    const { error } = await supabase().storage.from('ykc-media').upload(reelPaths(base).cover, body, { contentType: 'image/jpeg' });
+    return !error;
+  } catch {
+    return false;
+  }
 }
 
 export interface CreatePostBody {

@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router';
 import { useFonts } from 'expo-font';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { AppProviders } from '@/providers/app-providers';
 import { AuthGate } from '@/features/identity/presentation/auth-gate';
 import { palette } from '@/design-system/theme';
@@ -13,6 +13,8 @@ export default function RootLayout() {
   if (error) return <View style={s.loading}><Text>Unable to load the app fonts. Please restart the preview.</Text></View>;
   if (!loaded) return <View style={s.loading}><ActivityIndicator color={palette.teal} /></View>;
   return <AppProviders>
+    {/* Every screen is light, so the clock and battery stay dark even when the phone is in dark mode. */}
+    <StatusBar barStyle="dark-content" />
     <AuthGate>
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="welcome" />
@@ -27,6 +29,7 @@ export default function RootLayout() {
         <Stack.Screen name="screen/[id]" />
         <Stack.Screen name="screens" />
         <Stack.Screen name="compose" options={{ presentation: "modal" }} />
+        <Stack.Screen name="reel" options={{ presentation: "fullScreenModal", gestureEnabled: false }} />
         <Stack.Screen name="members" />
         <Stack.Screen name="connections" />
         <Stack.Screen name="following" />

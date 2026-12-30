@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View, type ListRenderItem, type ListViewToken, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useIsFocused, useNavigation, useRouter } from 'expo-router';
+import { useIsFocused, useNavigation, useRouter, type Href } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { fonts, palette } from '@/design-system/theme';
 import { useAuth } from '@/features/identity/presentation/auth-provider';
@@ -438,6 +438,13 @@ function StatLine({ icon, label, value }: { icon: keyof typeof Ionicons.glyphMap
 }
 
 /** Straight into the post composer, or into it with the photo picker open. */
+const SHORTCUTS: { label: string; hint: string; icon: keyof typeof Ionicons.glyphMap; color: string; href: Href }[] = [
+  { label: 'Photo', hint: 'Post a photo', icon: 'images', color: '#16A34A', href: '/compose?attach=photo' },
+  { label: 'Reel', hint: 'Record or edit a reel', icon: 'film', color: '#DC2626', href: '/reel' },
+  { label: 'Video link', hint: 'Post a video link', icon: 'link', color: '#2563EB', href: '/compose?link=1' },
+  { label: 'Poll', hint: 'Post a poll', icon: 'bar-chart', color: '#D97706', href: '/compose?poll=1' },
+];
+
 function ComposeRow({ avatar, name }: { avatar: string | null; name: string | null }) {
   const router = useRouter();
   return <View style={[ui.card, s.compose]}>
@@ -445,9 +452,12 @@ function ComposeRow({ avatar, name }: { avatar: string | null; name: string | nu
       <Avatar uri={avatar} name={name} size={38} />
       <Text style={[ui.caption, { flex: 1, fontSize: 14 }]} numberOfLines={1}>What’s on your mind{name ? `, ${name.split(' ')[0]}` : ''}?</Text>
     </Pressable>
-    <Pressable onPress={() => router.push('/compose?attach=photo')} style={({ pressed }) => [s.composePhoto, pressed && ui.pressed]} accessibilityRole="button" accessibilityLabel="Post a photo">
-      <Ionicons name="images-outline" size={22} color={palette.teal} />
-    </Pressable>
+    <View style={s.shortcuts}>
+      {SHORTCUTS.map(item => <Pressable key={item.label} onPress={() => { haptic.tap(); router.push(item.href); }} style={({ pressed }) => [s.shortcut, pressed && ui.pressed]} accessibilityRole="button" accessibilityLabel={item.hint}>
+        <Ionicons name={item.icon} size={20} color={item.color} />
+        <Text style={s.shortcutText} numberOfLines={1}>{item.label}</Text>
+      </Pressable>)}
+    </View>
   </View>;
 }
 
@@ -505,7 +515,9 @@ const s = StyleSheet.create({
   pillText: { fontFamily: fonts.bold, fontSize: 13, color: palette.ink },
   statsMore: { marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: palette.border, gap: 8 },
   rankRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  compose: { flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 4 },
+  compose: { paddingHorizontal: 12, paddingBottom: 6 },
+  shortcuts: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.border, paddingTop: 6 },
+  shortcut: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', gap: 3 },
+  shortcutText: { fontFamily: fonts.bold, fontSize: 12, color: palette.ink },
   composeMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 58 },
-  composePhoto: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
 });

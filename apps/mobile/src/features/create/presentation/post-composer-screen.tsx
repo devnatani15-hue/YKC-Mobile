@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } 
 import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { fonts, palette } from '@/design-system/theme';
@@ -31,6 +31,8 @@ import {
 } from '../domain/composer';
 import { createPost, fetchComposerProfile, fetchComposerTopics, searchCities, searchPlaces, unfurlLink, uploadPostMedia, type CreatePostBody } from '../data/composer-repository';
 import { pickMedia as pickFromLibrary } from '../data/pick-media';
+import { takeReel } from '../data/reel-store';
+import { ReelEditor } from '../../../../modules/reel-editor';
 import { useLinkPreview } from './use-link-preview';
 import { MentionInput } from './mention-input';
 import { SuggestInput } from './suggest-input';
@@ -80,7 +82,7 @@ function PostComposer({ mode: initialMode = 'regular', attach, poll: openPoll, v
   const [topicChoice, setTopicChoice] = useState('');
   const [city, setCity] = useState<CityField>(emptyCity);
   const [visibility, setVisibility] = useState<Visibility>('public');
-  const [sheet, setSheet] = useState<null | 'topic' | 'visibility'>(null);
+  const [sheet, setSheet] = useState<null | 'topic' | 'visibility' | 'video'>(null);
   const [videoLinkUrl, setVideoLinkUrl] = useState('');
   const [videoResult, setVideoResult] = useState<{ url: string; preview?: LinkPreview; error?: string } | null>(null);
   const videoLinkInput = useRef<ComponentRef<typeof TextInput>>(null);
@@ -145,6 +147,15 @@ function PostComposer({ mode: initialMode = 'regular', attach, poll: openPoll, v
     }
   }, [toast]);
 
+  // Back from the reel maker: the finished reel joins the post, or replaces the one being edited.
+  useFocusEffect(useCallback(() => {
+    const reel = takeReel();
+    if (!reel) return;
+    const same = (file: PickedMedia) => file.reel?.projectId === reel.reel?.projectId;
+    setPostMode('regular');
+    setMedia(prev => (prev.some(same) ? prev.map(file => (same(file) ? reel : file)) : [...prev, reel]));
+  }, []));
+
   // Create hub shortcuts: open the picker / poll / video link box once on arrival.
   useEffect(() => {
     if (!attach && !focusVideoLink) return;
@@ -167,6 +178,8 @@ function PostComposer({ mode: initialMode = 'regular', attach, poll: openPoll, v
     if (contentLinkError) { toast.show(contentLinkError.message, 'error'); return; }
     if (postMode === 'quote' && !quoteText.trim()) { toast.show('Please enter the quote text', 'error'); return; }
     if (postMode === 'check_in' && !checkIn.location.trim()) { toast.show('Please enter a location', 'error'); return; }
+    // Without this an unfinished poll would be dropped and its question posted as plain text.
+    if (postMode === 'regular' && poll.show && !buildPollData(poll)) { toast.show(poll.question.trim() ? 'Add at least two poll options' : 'Please enter a poll question', 'error'); return; }
     if (postMode === 'regular' && !content.trim() && media.length === 0 && !poll.show && !isEmbeddableVideoPreview(linkPreview)) return;
 
     setLoading(true);
@@ -335,8 +348,11 @@ function PostComposer({ mode: initialMode = 'regular', attach, poll: openPoll, v
 
           {media.length ? <View style={[s.mediaGrid, { gap: frame.tileGap }]}>
             {media.map((file, index) => <View key={`${file.uri}-${index}`} style={[s.mediaTile, { width: frame.tile, height: frame.tile * 0.8 }]}>
-              {file.kind === 'image'
-                ? <Image source={{ uri: file.uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+              {file.kind === 'image' ? <Image source={{ uri: file.uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                : file.reel ? <Pressable onPress={() => router.push(`/reel?from=compose&project=${file.reel!.projectId}`)} disabled={loading} accessibilityRole="button" accessibilityLabel="Edit reel" style={StyleSheet.absoluteFill}>
+                  <Image source={{ uri: file.reel.cover }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                  <View style={s.editReel}><Ionicons name="create-outline" size={13} color="white" /><Text style={s.editReelText}>Edit reel</Text></View>
+                </Pressable>
                 : <View style={[StyleSheet.absoluteFill, s.videoTile]}><View style={s.playCircle}><Ionicons name="play" size={20} color="white" /></View><Text style={s.videoName} numberOfLines={1}>{file.name}</Text></View>}
               <Pressable onPress={() => setMedia(prev => prev.filter((_, i) => i !== index))} style={s.removeBadge} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Remove ${file.name}`}>
                 <Ionicons name="close" size={15} color="white" />
@@ -386,7 +402,7 @@ function PostComposer({ mode: initialMode = 'regular', attach, poll: openPoll, v
           </View>
           <View style={s.toolbar}>
             <ToolButton icon="images" color="#16A34A" label="Photo" onPress={() => void pickMedia('photo')} disabled={loading} showLabel={frame.width >= 380} />
-            <ToolButton icon="videocam" color="#DC2626" label="Video" onPress={() => void pickMedia('video')} disabled={loading} showLabel={frame.width >= 380} />
+            <ToolButton icon="videocam" color="#DC2626" label="Video" onPress={() => { if (ReelEditor) setSheet('video'); else void pickMedia('video'); }} disabled={loading} showLabel={frame.width >= 380} />
             <ToolButton icon="link" color="#2563EB" label="Link" onPress={() => { setPostMode('regular'); setTimeout(() => videoLinkInput.current?.focus(), 50); }} disabled={loading} showLabel={frame.width >= 380} />
             <ToolButton icon="bar-chart" color="#D97706" label="Poll" active={poll.show} onPress={togglePoll} disabled={loading} showLabel={frame.width >= 380} />
           </View>
@@ -396,6 +412,10 @@ function PostComposer({ mode: initialMode = 'regular', attach, poll: openPoll, v
 
     <Sheet visible={sheet === 'topic'} onClose={() => setSheet(null)} title="Topic">
       {topics.map(topic => <OptionRow key={topic.id} label={topic.name} hint={topic.description ?? undefined} selected={topic.id === topicId} onPress={() => { setTopicChoice(topic.id); setSheet(null); }} />)}
+    </Sheet>
+    <Sheet visible={sheet === 'video'} onClose={() => setSheet(null)} title="Add a video">
+      <OptionRow icon="film-outline" label="Create a reel" hint="Record and edit with music, text and stickers" selected={false} onPress={() => { setSheet(null); router.push('/reel?from=compose'); }} />
+      <OptionRow icon="cloud-upload-outline" label="Upload a video" hint="Post a video file as it is" selected={false} onPress={() => { setSheet(null); setTimeout(() => void pickMedia('video'), 400); }} />
     </Sheet>
     <Sheet visible={sheet === 'visibility'} onClose={() => setSheet(null)} title="Who can see this?">
       {VISIBILITY_OPTIONS.map(option => <OptionRow key={option.value} icon={option.icon} label={option.label} hint={option.description} selected={option.value === visibility} onPress={() => { setVisibility(option.value); setSheet(null); }} />)}
@@ -445,7 +465,7 @@ function PollCreator({ poll, onChange, wide }: { poll: PollDraft; onChange: (nex
         {poll.options.length > 2 ? <Pressable onPress={() => set({ options: poll.options.filter(o => o.id !== option.id) })} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Remove option ${index + 1}`} style={({ pressed }) => [s.smallIconButton, pressed && ui.pressed]}><Ionicons name="trash-outline" size={16} color={feedColors.danger} /></Pressable> : null}
       </View>)}
     </View>
-    {poll.options.length < MAX_POLL_OPTIONS ? <Pressable onPress={() => set({ options: [...poll.options, { id: String(poll.options.length + 1), text: '' }] })} accessibilityRole="button" style={({ pressed }) => [s.addOption, pressed && ui.pressed]}>
+    {poll.options.length < MAX_POLL_OPTIONS ? <Pressable onPress={() => set({ options: [...poll.options, { id: String(Math.max(...poll.options.map(o => Number(o.id))) + 1), text: '' }] })} accessibilityRole="button" style={({ pressed }) => [s.addOption, pressed && ui.pressed]}>
       <Ionicons name="add-circle" size={18} color={palette.teal} /><Text style={[ui.link, { fontSize: 14 }]}>Add option</Text>
     </Pressable> : null}
     <View style={[s.pollSettings, wide && { flexDirection: 'row', gap: 16 }]}>
@@ -563,6 +583,8 @@ const s = StyleSheet.create({
   mediaTile: { borderRadius: 16, overflow: 'hidden', backgroundColor: '#E0F5F3' },
   videoTile: { backgroundColor: '#123D40', alignItems: 'center', justifyContent: 'center', gap: 8, padding: 10 },
   playCircle: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF33' },
+  editReel: { position: 'absolute', left: 8, bottom: 8, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, paddingVertical: 5, borderRadius: 12, backgroundColor: '#123D40CC' },
+  editReelText: { fontFamily: fonts.bold, fontSize: 11, color: 'white' },
   videoName: { fontFamily: fonts.regular, fontSize: 11, color: 'white', opacity: 0.85 },
   pollBox: { gap: 14, padding: 16, borderRadius: 20, backgroundColor: '#FFFDF7', borderWidth: 1, borderColor: '#F6E3B4' },
   pollIcon: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FDF0D5' },

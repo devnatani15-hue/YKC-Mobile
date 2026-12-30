@@ -1,0 +1,9 @@
+com.ykc.reeleditor.reel-editor-pngs-0 /Users/karandeepsingh/YKC-Mobile/apps/mobile/modules/reel-editor/android/build/generated/res/pngs/debug
+com.ykc.reeleditor.reel-editor-updated_navigation_xml-1 /Users/karandeepsingh/YKC-Mobile/apps/mobile/modules/reel-editor/android/build/generated/updated_navigation_xml/debug
+com.ykc.reeleditor.reel-editor-mergeDebugResources-2 /Users/karandeepsingh/YKC-Mobile/apps/mobile/modules/reel-editor/android/build/intermediates/incremental/debug/mergeDebugResources/merged.dir
+com.ykc.reeleditor.reel-editor-mergeDebugResources-3 /Users/karandeepsingh/YKC-Mobile/apps/mobile/modules/reel-editor/android/build/intermediates/incremental/debug/mergeDebugResources/stripped.dir
+com.ykc.reeleditor.reel-editor-debug-4 /Users/karandeepsingh/YKC-Mobile/apps/mobile/modules/reel-editor/android/build/intermediates/merged_res/debug/mergeDebugResources
+com.ykc.reeleditor.reel-editor-debug-5 /Users/karandeepsingh/YKC-Mobile/apps/mobile/modules/reel-editor/android/build/intermediates/packaged_res/debug/packageDebugResources
+com.ykc.reeleditor.reel-editor-debug-6 /Users/karandeepsingh/YKC-Mobile/apps/mobile/modules/reel-editor/android/src/debug/res
+com.ykc.reeleditor.reel-editor-main-7 /Users/karandeepsingh/YKC-Mobile/apps/mobile/modules/reel-editor/android/src/main/res
+gradleHome-0 /Users/karandeepsingh/.gradle

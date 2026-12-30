@@ -66,6 +66,8 @@ export interface PickedMedia {
   mimeType: string;
   size: number | null;
   kind: 'image' | 'video';
+  /** Set when the video was made in the reel maker. `cover` is a JPEG on this phone. */
+  reel?: { projectId: string; cover: string };
 }
 
 /** A city chosen from the Google suggestions (web: FeedCityField / StoryLocationField). */

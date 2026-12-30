@@ -63,8 +63,17 @@
         "expo-image-picker",
         {
           "photosPermission": "YKC uses your photo library so you can add photos and videos to your posts.",
-          "cameraPermission": false,
-          "microphonePermission": false
+          "cameraPermission": "YKC uses your camera to record reels.",
+          "microphonePermission": "YKC uses your microphone to record sound for reels."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "YKC uses your camera to record reels.",
+          "microphonePermission": "YKC uses your microphone to record sound for reels.",
+          "recordAudioAndroid": true,
+          "barcodeScannerEnabled": false
         }
       ],
       [

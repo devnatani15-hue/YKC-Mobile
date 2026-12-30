@@ -30,11 +30,12 @@ import {
   timeAgo,
   totalReactions,
   type FeedItem,
+  reelRatio,
 } from '../domain/activity-feed';
 import { siteUrl } from '../data/web-api';
 import { CommentsSheet } from './comments-sheet';
 import { Avatar } from './feed-ui';
-import { haptic, useControlledPlayer, useHeartBurst, useTaps } from './media';
+import { VideoCover, haptic, useControlledPlayer, useHeartBurst, useTaps } from './media';
 import { ShareSheet } from './post-card';
 import { usePostReaction } from './use-post-reaction';
 
@@ -69,16 +70,20 @@ interface PagerProps {
 /** Full-height vertical video pager: one video per screen, swipe up for the next. */
 export function ReelsPager({ items, startIndex = 0, currentUserId, isAdmin, enabled, onPostChanged, onEndReached, loadingMore, topLeft, emptyText }: PagerProps) {
   const insets = useSafeAreaInsets();
-  const [height, setHeight] = useState(0);
+  /** Height of a page, and the video to line up on when that height changes (it settles just after opening). */
+  const [{ height, first }, setPage] = useState({ height: 0, first: startIndex });
   const [active, setActive] = useState(startIndex);
   const [muted, setMuted] = useState(false);
   const [covered, setCovered] = useState(false);
   const reels = useMemo(() => items.filter(item => reelSourceOf(item)), [items]);
-  const onLayout = (event: LayoutChangeEvent) => setHeight(Math.round(event.nativeEvent.layout.height));
+  const onLayout = (event: LayoutChangeEvent) => {
+    const next = Math.round(event.nativeEvent.layout.height);
+    if (next !== height) setPage({ height: next, first: active });
+  };
   const [viewability] = useState({ itemVisiblePercentThreshold: 70 });
   const onViewable = useCallback(({ viewableItems }: { viewableItems: (ListViewToken & { item: FeedItem })[] }) => {
-    const first = viewableItems.find(token => token.isViewable && token.index !== null);
-    if (first?.index != null) setActive(first.index);
+    const seen = viewableItems.find(token => token.isViewable && token.index !== null);
+    if (seen?.index != null) setActive(seen.index);
   }, []);
 
   return <View style={r.pager} onLayout={onLayout}>
@@ -86,9 +91,10 @@ export function ReelsPager({ items, startIndex = 0, currentUserId, isAdmin, enab
     {height > 0 && (reels.length === 0
       ? <View style={[r.center, { height }]}><Ionicons name="play-circle-outline" size={44} color="#FFFFFF88" /><Text style={r.emptyText}>{emptyText ?? 'No videos yet'}</Text></View>
       : <FlatList
+          key={height}
           data={reels}
           keyExtractor={item => item.id}
-          initialScrollIndex={Math.min(startIndex, Math.max(reels.length - 1, 0))}
+          initialScrollIndex={Math.min(first, Math.max(reels.length - 1, 0))}
           getItemLayout={(_, index) => ({ length: height, offset: height * index, index })}
           pagingEnabled
           snapToInterval={height}
@@ -247,10 +253,13 @@ function Reel({ item, height, playing, near, muted, onToggleMute, currentUserId,
 }
 
 function ReelVideo({ url, playing, muted }: { url: string; playing: boolean; muted: boolean }) {
-  const { player, ratio } = useControlledPlayer(url, playing, muted);
-  // Portrait videos fill the screen like Reels; landscape ones are letterboxed.
+  const { player, isPlaying, ratio } = useControlledPlayer(url, playing, muted);
+  // Portrait videos fill the screen; landscape ones are letterboxed. Reels made here are also shown
+  // whole, because phones are taller than 9:16 and filling the screen would cut text at the sides.
+  const fit = reelRatio(url) || (ratio && ratio > 0.9) ? 'contain' : 'cover';
   return <>
-    <VideoView player={player} style={StyleSheet.absoluteFill} contentFit={ratio && ratio > 0.9 ? 'contain' : 'cover'} nativeControls={false} fullscreenOptions={{ enable: false }} pointerEvents="none" />
+    <VideoView player={player} style={StyleSheet.absoluteFill} contentFit={fit} nativeControls={false} fullscreenOptions={{ enable: false }} pointerEvents="none" />
+    <VideoCover url={url} isPlaying={isPlaying} fit={fit} />
     <ReelProgress player={player} />
   </>;
 }

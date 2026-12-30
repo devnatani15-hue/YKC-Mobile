@@ -21,6 +21,7 @@ import { useEvent } from 'expo';
 import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
 import * as Haptics from 'expo-haptics';
 import { fonts, palette } from '@/design-system/theme';
+import { reelRatio, videoCoverUrl } from '../domain/activity-feed';
 
 const nativeDriver = Platform.OS !== 'web';
 
@@ -115,6 +116,15 @@ export function useControlledPlayer(url: string, shouldPlay: boolean, muted: boo
   return { player, isPlaying, ratio };
 }
 
+/** A reel's chosen cover, shown over the video until it first plays. */
+export function VideoCover({ url, isPlaying, fit = 'cover' }: { url: string; isPlaying: boolean; fit?: 'cover' | 'contain' }) {
+  const cover = videoCoverUrl(url);
+  const [started, setStarted] = useState(false);
+  if (isPlaying && !started) setStarted(true);
+  if (!cover || started) return null;
+  return <Image source={{ uri: cover }} style={StyleSheet.absoluteFill} resizeMode={fit} accessibilityIgnoresInvertColors />;
+}
+
 /**
  * Video in a feed card: plays muted when it is the most visible post, pauses when scrolled away.
  * Tap = sound on/off, double tap = like, hold = pause, expand = full-screen Videos.
@@ -129,8 +139,9 @@ export function FeedVideo({ url, postId, current, width, height, onDoubleTap, on
   const { player, isPlaying, ratio } = useControlledPlayer(url, shouldPlay, muted);
   const { burst, heart } = useHeartBurst();
   const [flash] = useState(() => new Animated.Value(0));
+  // A reel is shown whole, so its text is never cut off (as on the website). Other videos get
   // Instagram feed frames: no taller than 4:5, no wider than 16:9.
-  const frameRatio = Math.min(Math.max(ratio ?? 0.8, 0.8), 1.78);
+  const frameRatio = reelRatio(url) ?? Math.min(Math.max(ratio ?? 0.8, 0.8), 1.78);
   const onPress = useTaps({
     onSingle: () => {
       setMuted(!muted);
@@ -144,6 +155,7 @@ export function FeedVideo({ url, postId, current, width, height, onDoubleTap, on
   // on web (<button> in <button>) and confuses screen readers on phones.
   return <View style={[m.videoFrame, { width, height: height ?? width / frameRatio }]}>
     <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} fullscreenOptions={{ enable: false }} pointerEvents="none" />
+    <VideoCover url={url} isPlaying={isPlaying} />
     {!isPlaying && !shouldPlay && <View style={[StyleSheet.absoluteFill, m.center]} pointerEvents="none"><View style={m.playBadge}><Ionicons name="play" size={30} color="white" /></View></View>}
     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, m.center, { opacity: flash }]}>
       <View style={m.flashBadge}><Ionicons name={muted ? 'volume-mute' : 'volume-high'} size={28} color="white" /></View>

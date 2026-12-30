@@ -273,6 +273,14 @@ export function dedupeStoryFeedItems(items: FeedItem[]): FeedItem[] {
 // Same rules as the web lib/feed/video-links.ts.
 const EMBED_HOST = /(^|\.)(facebook\.com|fb\.watch|fb\.com|instagram\.com|youtu\.be|tiktok\.com|vimeo\.com)$|youtube/i;
 export const isImageUrl = (url: string) => /\.(jpe?g|png|gif|webp|avif|bmp|svg)(\?|$)/i.test(url);
+/** The cover saved beside a reel, by name (web: lib/create-video/poster.ts). Other videos have none. */
+export const videoCoverUrl = (url: string) => (/\.cv\.mp4(\?|$)/i.test(url) ? url.replace(/\.cv\.mp4(\?.*)?$/i, '.cv.jpg') : null);
+/** Width ÷ height of a reel, from its name `<name>.r9x16.cv.mp4` (web: studioVideoRatio). Null for other videos. */
+export function reelRatio(url: string): number | null {
+  const m = /\.r(\d{1,2})x(\d{1,2})\.cv\.mp4(?:[?#]|$)/i.exec(url);
+  const ratio = m ? Number(m[1]) / Number(m[2]) : 0;
+  return Number.isFinite(ratio) && ratio > 0 ? Math.min(16 / 9, Math.max(9 / 16, ratio)) : null;
+}
 /** Uploaded file video. Image extensions always win; embeddable platform links are not files. */
 export function isVideoUrl(url: string): boolean {
   if (!url || isImageUrl(url)) return false;
