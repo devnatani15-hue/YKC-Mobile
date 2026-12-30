@@ -11,7 +11,10 @@
     },
     "qa": {
       "distribution": "internal",
-      "environment": "preview"
+      "environment": "preview",
+      "android": {
+        "image": "latest"
+      }
     },
     "staging": {
       "distribution": "internal",

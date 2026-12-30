@@ -1,0 +1,18 @@
+name: Preview Android build
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+jobs:
+  build_android:
+    name: Build Android QA APK
+    type: build
+    params:
+      platform: android
+      profile: qa
+      message: ${{ github.event_name == 'pull_request' && github.pull_request.title || github.sha }}
