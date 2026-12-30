@@ -1,6 +1,7 @@
 import type { PropsWithChildren, ReactNode } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { PasswordInput } from '@/design-system/password-input';
 import { fonts, palette } from '@/design-system/theme';
 
 export function AuthScreen({ title, subtitle, children }: PropsWithChildren<{ title: string; subtitle: string }>) {
@@ -28,15 +29,15 @@ export function AuthField({ label, value, onChangeText, placeholder, secureTextE
   autoCapitalize?: 'none' | 'words';
   error?: string;
 }) {
+  const FieldInput = secureTextEntry ? PasswordInput : TextInput;
   return <View style={s.field}>
     <Text style={s.label}>{label}</Text>
-    <TextInput
+    <FieldInput
       accessibilityLabel={label}
       value={value}
       onChangeText={onChangeText}
       placeholder={placeholder}
       placeholderTextColor={palette.muted}
-      secureTextEntry={secureTextEntry}
       keyboardType={keyboardType}
       autoCapitalize={autoCapitalize ?? 'none'}
       autoCorrect={false}

@@ -16,12 +16,12 @@ import {
 import {
   checkShareStatus,
   deletePost,
-  editPost,
   fetchPostViewerState,
   hidePost,
   reportPost,
   repostToFeed,
   savePost,
+  setCommentsEnabled,
   snoozeMember,
   togglePin,
   unfollowMember,
@@ -32,6 +32,8 @@ import {
 } from '../data/activity-feed-repository';
 import { siteUrl } from '../data/web-api';
 import { CommentsSheet } from './comments-sheet';
+import { EditPostSheet } from './edit-post-sheet';
+import { ReactionsSheet } from './reactions-sheet';
 import { Avatar, Sheet, SheetItem, confirmAction, errorMessage, feedColors, ui, useToast } from './feed-ui';
 import { PostBody } from './post-content';
 import { haptic } from './media';
@@ -71,7 +73,9 @@ export const PostCard = memo(function PostCard({ item, currentUserId, isAdmin, v
   const toast = useToast();
   const [post, setPost] = useState(item);
   const [dismissal, setDismissal] = useState<'hidden' | 'snoozed' | null>(null);
-  const [sheet, setSheet] = useState<null | 'menu' | 'report' | 'edit' | 'share' | 'comments' | 'reactions'>(null);
+  const [sheet, setSheet] = useState<null | 'menu' | 'report' | 'report-member' | 'edit' | 'share' | 'comments' | 'reactions'>(null);
+  // Comments mount on first open (not for every card in the feed), then stay to keep a half-written draft.
+  const [commentsMounted, setCommentsMounted] = useState(false);
   const [picker, setPicker] = useState(false);
   const [sourceItem, setSourceItem] = useState(item);
   if (sourceItem !== item) { setSourceItem(item); setPost(item); }
@@ -110,6 +114,18 @@ export const PostCard = memo(function PostCard({ item, currentUserId, isAdmin, v
     onOpenVideos: () => controls.onOpenVideos(item.id),
   }), [item.id, reaction.doubleTapLove, controls]);
 
+  const openComments = () => { setCommentsMounted(true); setSheet('comments'); };
+  const toggleComments = async () => {
+    setSheet(null);
+    const next = !commentsEnabled;
+    try {
+      await setCommentsEnabled(post.id, next);
+      update({ comments_enabled: next });
+      toast.show(next ? 'Comments turned on' : 'Comments turned off');
+    } catch (error) {
+      toast.show(errorMessage(error, 'Failed to update comments'), 'error');
+    }
+  };
   const hide = async () => {
     setSheet(null);
     setDismissal('hidden');
@@ -217,7 +233,7 @@ export const PostCard = memo(function PostCard({ item, currentUserId, isAdmin, v
         <Text style={{ fontSize: 14 }}>{topReactions.map(([type]) => reactionFor(type)?.emoji).join('')}</Text>
         <Text style={ui.caption}>{reactionCount}</Text>
       </Pressable> : <View />}
-      {post.comment_count > 0 ? <Pressable onPress={() => setSheet('comments')} accessibilityRole="button"><Text style={ui.caption}>{post.comment_count} {post.comment_count === 1 ? 'comment' : 'comments'}</Text></Pressable> : null}
+      {post.comment_count > 0 ? <Pressable onPress={openComments} accessibilityRole="button"><Text style={ui.caption}>{post.comment_count} {post.comment_count === 1 ? 'comment' : 'comments'}</Text></Pressable> : null}
     </View>}
 
     {/* Reaction picker (long press React) */}
@@ -234,7 +250,7 @@ export const PostCard = memo(function PostCard({ item, currentUserId, isAdmin, v
         {mine ? <Text style={{ fontSize: 17 }}>{mine.emoji}</Text> : <Ionicons name="thumbs-up-outline" size={19} color={palette.muted} />}
         <Text style={[s.actionText, mine && { color: mine.color }]}>{mine ? mine.label : 'React'}</Text>
       </Pressable>
-      <Pressable onPress={() => setSheet('comments')} style={({ pressed }) => [s.action, pressed && ui.pressed]} accessibilityRole="button">
+      <Pressable onPress={openComments} style={({ pressed }) => [s.action, pressed && ui.pressed]} accessibilityRole="button">
         <Ionicons name="chatbubble-outline" size={19} color={palette.muted} />
         <Text style={s.actionText}>Comment</Text>
       </Pressable>
@@ -249,14 +265,15 @@ export const PostCard = memo(function PostCard({ item, currentUserId, isAdmin, v
       canEdit={canEdit} canPin={canPin} canDelete={canDelete}
       onClose={() => setSheet(null)}
       onHide={() => void hide()} onSnooze={() => void snooze()}
-      onReport={() => setSheet('report')} onEdit={() => setSheet('edit')} onPin={() => void pin()} onDelete={() => void remove()}
+      canToggleComments={isOwn || isAdmin} commentsEnabled={commentsEnabled} onToggleComments={() => void toggleComments()}
+      onReport={() => setSheet('report')} onReportMember={() => setSheet('report-member')} onEdit={() => setSheet('edit')} onPin={() => void pin()} onDelete={() => void remove()}
       onUnfollowedMember={controls.setMemberUnfollowed} onUnfollowedPage={controls.setPageUnfollowed}
     />}
-    {sheet === 'report' && <ReportSheet post={post} onClose={() => setSheet(null)} />}
-    {sheet === 'edit' && <EditSheet post={post} onClose={() => setSheet(null)} onSaved={changes => { update(changes); setSheet(null); }} />}
+    {(sheet === 'report' || sheet === 'report-member') && <ReportSheet post={post} target={sheet === 'report' ? 'post' : 'member'} memberName={firstName} onClose={() => setSheet(null)} />}
+    {sheet === 'edit' && <EditPostSheet post={post} currentUserId={currentUserId} onClose={() => setSheet(null)} onSaved={changes => { update(changes); setSheet(null); }} />}
     {sheet === 'share' && <ShareSheet post={post} authorName={authorName} onClose={() => setSheet(null)} />}
-    {sheet === 'reactions' && <ReactionsSheet post={post} onClose={() => setSheet(null)} />}
-    <CommentsSheet
+    {sheet === 'reactions' && <ReactionsSheet postId={post.id} onClose={() => setSheet(null)} />}
+    {commentsMounted && <CommentsSheet
       postId={post.id}
       visible={sheet === 'comments'}
       onClose={() => setSheet(null)}
@@ -264,13 +281,13 @@ export const PostCard = memo(function PostCard({ item, currentUserId, isAdmin, v
       isAdmin={isAdmin}
       commentsEnabled={commentsEnabled}
       onCountChange={setCommentCount}
-    />
+    />}
   </View>;
 });
 
-function OptionsSheet({ post, isOwn, postedAsPage, firstName, canEdit, canPin, canDelete, onClose, onHide, onSnooze, onReport, onEdit, onPin, onDelete, onUnfollowedMember, onUnfollowedPage }: {
-  post: FeedItem; isOwn: boolean; postedAsPage: boolean; firstName: string; canEdit: boolean; canPin: boolean; canDelete: boolean;
-  onClose: () => void; onHide: () => void; onSnooze: () => void; onReport: () => void; onEdit: () => void; onPin: () => void; onDelete: () => void;
+function OptionsSheet({ post, isOwn, postedAsPage, firstName, canEdit, canPin, canDelete, canToggleComments, commentsEnabled, onClose, onHide, onSnooze, onReport, onReportMember, onToggleComments, onEdit, onPin, onDelete, onUnfollowedMember, onUnfollowedPage }: {
+  post: FeedItem; isOwn: boolean; postedAsPage: boolean; firstName: string; canEdit: boolean; canPin: boolean; canDelete: boolean; canToggleComments: boolean; commentsEnabled: boolean;
+  onClose: () => void; onHide: () => void; onSnooze: () => void; onReport: () => void; onReportMember: () => void; onToggleComments: () => void; onEdit: () => void; onPin: () => void; onDelete: () => void;
   onUnfollowedMember: (id: string) => void; onUnfollowedPage: (id: string) => void;
 }) {
   const toast = useToast();
@@ -322,15 +339,17 @@ function OptionsSheet({ post, isOwn, postedAsPage, firstName, canEdit, canPin, c
       {!postedAsPage && <SheetItem icon="time-outline" label={`Snooze ${firstName} for ${SNOOZE_DAYS} days`} hint="Temporarily stop seeing their posts" onPress={onSnooze} />}
       {canUnfollow && <SheetItem icon="person-remove-outline" label={`Unfollow ${postedAsPage ? post.page?.name || firstName : firstName}`} hint="Stop seeing their posts in My Network" onPress={() => void unfollow()} disabled={busy} />}
       <SheetItem icon="flag-outline" label="Report post" hint="Our team reviews every report" onPress={onReport} />
+      {!postedAsPage && <SheetItem icon="person-circle-outline" label={`Report ${firstName}`} hint="Report this member’s profile" onPress={onReportMember} />}
     </>}
-    {(canEdit || canPin || canDelete) && <View style={s.divider} />}
+    {(canEdit || canPin || canDelete || canToggleComments) && <View style={s.divider} />}
     {canEdit && <SheetItem icon="create-outline" label="Edit post" onPress={onEdit} />}
     {canPin && <SheetItem icon="pin-outline" label={post.is_pinned ? 'Unpin post' : 'Pin post'} onPress={onPin} />}
+    {canToggleComments && <SheetItem icon={commentsEnabled ? 'lock-closed-outline' : 'lock-open-outline'} label={commentsEnabled ? 'Turn off comments' : 'Turn on comments'} onPress={onToggleComments} />}
     {canDelete && <SheetItem icon="trash-outline" label="Delete post" onPress={onDelete} danger />}
   </Sheet>;
 }
 
-function ReportSheet({ post, onClose }: { post: FeedItem; onClose: () => void }) {
+function ReportSheet({ post, target, memberName, onClose }: { post: FeedItem; target: 'post' | 'member'; memberName: string; onClose: () => void }) {
   const toast = useToast();
   const [reason, setReason] = useState<string | null>(null);
   const [details, setDetails] = useState('');
@@ -339,15 +358,15 @@ function ReportSheet({ post, onClose }: { post: FeedItem; onClose: () => void })
     if (!reason) { toast.show('Please select a reason for reporting', 'error'); return; }
     setSending(true);
     try {
-      await reportPost(post, reason, details);
-      toast.show('Thanks. Our team will review this post.');
+      await reportPost(post, target, reason, details);
+      toast.show('Thanks. Our team will review your report.');
       onClose();
     } catch (error) {
       toast.show(errorMessage(error, 'Unable to submit report. Please try again.'), 'error');
     } finally { setSending(false); }
   };
-  return <Sheet visible onClose={onClose} title="Report post">
-    <Text style={[ui.caption, { marginBottom: 6 }]}>Why are you reporting this post? Your report is anonymous.</Text>
+  return <Sheet visible onClose={onClose} title={target === 'post' ? 'Report post' : `Report ${memberName}`}>
+    <Text style={[ui.caption, { marginBottom: 6 }]}>Why are you reporting this {target}? Your report is anonymous.</Text>
     {REPORT_REASONS.map(r => <Pressable key={r.value} onPress={() => setReason(r.value)} style={s.radioRow} accessibilityRole="radio" accessibilityState={{ checked: reason === r.value }}>
       <Ionicons name={reason === r.value ? 'radio-button-on' : 'radio-button-off'} size={20} color={reason === r.value ? palette.teal : palette.muted} />
       <Text style={[ui.body, { flex: 1, fontSize: 14 }]}>{r.label}</Text>
@@ -356,47 +375,6 @@ function ReportSheet({ post, onClose }: { post: FeedItem; onClose: () => void })
     <Pressable onPress={() => void submit()} disabled={sending} style={[ui.primaryButton, { marginTop: 12, backgroundColor: feedColors.danger }, sending && { opacity: 0.6 }]} accessibilityRole="button">
       {sending ? <ActivityIndicator color="white" /> : <Text style={ui.primaryButtonText}>Submit report</Text>}
     </Pressable>
-  </Sheet>;
-}
-
-function EditSheet({ post, onClose, onSaved }: { post: FeedItem; onClose: () => void; onSaved: (changes: Partial<FeedItem>) => void }) {
-  const toast = useToast();
-  const [content, setContent] = useState(post.content ?? '');
-  const [visibility, setVisibility] = useState(post.visibility ?? 'public');
-  const [saving, setSaving] = useState(false);
-  const save = async () => {
-    if (!content.trim() && !(post.media_urls?.length) && !post.quote_text && !post.check_in_location) {
-      toast.show('Content or at least one image is required', 'error');
-      return;
-    }
-    setSaving(true);
-    try {
-      const result = await editPost(post, { content, visibility });
-      onSaved({ content, visibility, ...(result.post ? { content: result.post.content ?? content, visibility: result.post.visibility ?? visibility } : {}) });
-      toast.show('Post updated');
-    } catch (error) {
-      toast.show(errorMessage(error, 'Failed to update post'), 'error');
-    } finally { setSaving(false); }
-  };
-  const audience = post.group ? VISIBILITY.filter(v => v.value !== 'connections') : VISIBILITY;
-  return <Sheet visible onClose={onClose} title="Edit post">
-    <TextInput value={content} onChangeText={setContent} multiline autoFocus placeholder="What's on your mind?" placeholderTextColor={palette.muted} maxLength={10000} style={[ui.input, { minHeight: 140, textAlignVertical: 'top' }]} accessibilityLabel="Post text" />
-    {post.media_urls?.length ? <Text style={[ui.caption, { marginTop: 6 }]}>Photos and videos stay as they are. To change them, edit this post on the website.</Text> : null}
-    <Text style={[ui.bold, { marginTop: 14, marginBottom: 4 }]}>Who can see this?</Text>
-    {audience.map(v => <Pressable key={v.value} onPress={() => setVisibility(v.value)} style={s.radioRow} accessibilityRole="radio" accessibilityState={{ checked: visibility === v.value }}>
-      <Ionicons name={v.icon} size={18} color={palette.ink} />
-      <View style={{ flex: 1 }}>
-        <Text style={[ui.body, { fontSize: 14 }]}>{post.page && v.value === 'members' ? 'Followers' : post.group && v.value === 'members' ? 'Group Members' : v.label}</Text>
-        <Text style={ui.caption}>{v.description}</Text>
-      </View>
-      <Ionicons name={visibility === v.value ? 'radio-button-on' : 'radio-button-off'} size={20} color={visibility === v.value ? palette.teal : palette.muted} />
-    </Pressable>)}
-    <View style={[s.row, { marginTop: 12 }]}>
-      <Pressable onPress={onClose} style={[ui.secondaryButton, { flex: 1 }]} accessibilityRole="button"><Text style={ui.secondaryButtonText}>Cancel</Text></Pressable>
-      <Pressable onPress={() => void save()} disabled={saving} style={[ui.primaryButton, { flex: 1 }, saving && { opacity: 0.6 }]} accessibilityRole="button">
-        {saving ? <ActivityIndicator color="white" /> : <Text style={ui.primaryButtonText}>Save</Text>}
-      </Pressable>
-    </View>
   </Sheet>;
 }
 
@@ -426,20 +404,6 @@ export function ShareSheet({ post, authorName, onClose }: { post: FeedItem; auth
   </Sheet>;
 }
 
-function ReactionsSheet({ post, onClose }: { post: FeedItem; onClose: () => void }) {
-  const entries = Object.entries(post.reaction_summary ?? {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
-  return <Sheet visible onClose={onClose} title={`${totalReactions(post.reaction_summary)} reactions`}>
-    {entries.map(([type, count]) => {
-      const r = reactionFor(type);
-      return <View key={type} style={s.radioRow}>
-        <Text style={{ fontSize: 22 }}>{r?.emoji ?? '👍'}</Text>
-        <Text style={[ui.body, { flex: 1 }]}>{r?.label ?? type}</Text>
-        <Text style={ui.bold}>{count}</Text>
-      </View>;
-    })}
-  </Sheet>;
-}
-
 const s = StyleSheet.create({
   card: { padding: 14, gap: 10 },
   dismissed: { padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 },
@@ -465,5 +429,4 @@ const s = StyleSheet.create({
   pickerLabel: { fontFamily: fonts.regular, fontSize: 9, color: palette.muted },
   divider: { height: 1, backgroundColor: palette.border, marginVertical: 6 },
   radioRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingVertical: 6 },
-  row: { flexDirection: 'row', gap: 10 },
 });

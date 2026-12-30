@@ -10,8 +10,10 @@ import {
   ACTIVITY_FEED_TABS,
   ACTIVITY_FEED_TAB_LABELS,
   DEFAULT_ACTIVITY_FEED_TAB,
+  QUICK_TOPICS,
   SORT_OPTIONS,
   appendUnique,
+  matchesFilters,
   postHasVideoContent,
   type ActivityFeedCursor,
   type ActivityFeedQuery,
@@ -20,7 +22,7 @@ import {
   type FeedMediaView,
   type FeedStats,
 } from '../domain/activity-feed';
-import { fetchActivityFeedPage, fetchFeedStats, fetchFeedTopics } from '../data/activity-feed-repository';
+import { fetchActivityFeedPage, fetchFeaturedFields, fetchFeedStats, fetchFeedTopics } from '../data/activity-feed-repository';
 import { webApiBaseUrl } from '../data/web-api';
 import { Avatar, ToastProvider, feedColors, ui, useFeedLayout, useToast } from './feed-ui';
 import { onFeedRefresh } from '../domain/feed-events';
@@ -69,12 +71,19 @@ function ActivityFeed() {
   const topics = useQuery({ queryKey: ['activity-feed', 'topics'], queryFn: fetchFeedTopics, staleTime: 10 * 60_000 });
   const isAdmin = stats.data?.isAdmin ?? false;
 
+  /** Featured Page details arrive after the posts, so they never hold up the feed. */
+  const addFeaturedFields = useCallback(async (batch: FeedItem[]) => {
+    const fields = await fetchFeaturedFields(batch);
+    if (Object.keys(fields).length) setItems(list => list.map(item => (fields[item.id] ? { ...item, ...fields[item.id] } : item)));
+  }, []);
+
   /** Fetches page one into state; every state update happens after the request settles. */
   const fetchFirstPage = useCallback(async (id: number, next: ActivityFeedQuery) => {
     try {
       const batch = await fetchActivityFeedPage(next);
       if (id !== requestId.current) return;
       setItems(batch.items);
+      void addFeaturedFields(batch.items);
       setCursor(batch.nextCursor);
       setHasMore(batch.hasMore);
     } catch (e) {
@@ -85,7 +94,7 @@ function ActivityFeed() {
     } finally {
       if (id === requestId.current) { setLoading(false); setRefreshing(false); }
     }
-  }, []);
+  }, [addFeaturedFields]);
 
   const loadFirstPage = useCallback((next: ActivityFeedQuery, mode: 'initial' | 'refresh' = 'initial') => {
     const id = ++requestId.current;
@@ -117,6 +126,7 @@ function ActivityFeed() {
       const batch = await fetchActivityFeedPage(query, cursor);
       if (id !== requestId.current) return;
       setItems(prev => appendUnique(prev, batch.items));
+      void addFeaturedFields(batch.items);
       setCursor(batch.nextCursor);
       setHasMore(batch.hasMore);
     } catch (e) {
@@ -126,19 +136,25 @@ function ActivityFeed() {
       loadingMoreRef.current = false;
       setLoadingMore(false);
     }
-  }, [cursor, hasMore, loading, refreshing, query]);
+  }, [cursor, hasMore, loading, refreshing, query, addFeaturedFields]);
 
   const refresh = () => {
     void stats.refetch();
     void loadFirstPage(query, 'refresh');
   };
 
+  const queryRef = useRef(query);
+  useEffect(() => { queryRef.current = query; }, [query]);
+
   const controls = useMemo<FeedCardControls>(() => ({
     setMemberSnoozed: (memberId, on) => setSnoozed(prev => { const next = new Set(prev); if (on) next.add(memberId); else next.delete(memberId); return next; }),
     setMemberUnfollowed: memberId => setUnfollowedMembers(prev => new Set(prev).add(memberId)),
     setPageUnfollowed: pageId => setUnfollowedPages(prev => new Set(prev).add(pageId)),
     // Recheck an edited post against the active filters without losing the scroll position.
-    onPostChanged: (postId, changes) => setItems(list => list.map(item => (item.id === postId ? { ...item, ...changes } : item))),
+    onPostChanged: (postId, changes) => setItems(list => {
+      const next = list.map(item => (item.id === postId ? { ...item, ...changes } : item));
+      return 'feed_topic_id' in changes || 'feed_city' in changes ? next.filter(item => item.id !== postId || matchesFilters(item, queryRef.current)) : next;
+    }),
     onPostRemoved: postId => setItems(list => list.filter(item => item.id !== postId)),
     onOpenVideos: postId => reelsRef.current(postId),
   }), []);
@@ -155,8 +171,6 @@ function ActivityFeed() {
   // A post published from the composer: back to the top with fresh results (web: notifyFeedRefresh).
   const toast = useToast();
   const refetchStats = stats.refetch;
-  const queryRef = useRef(query);
-  useEffect(() => { queryRef.current = query; }, [query]);
   useEffect(() => onFeedRefresh(message => {
     if (message) toast.show(message);
     listRef.current?.scrollToOffset({ offset: 0, animated: false });
@@ -198,6 +212,10 @@ function ActivityFeed() {
     const timer = setTimeout(() => void loadMore(), 0);
     return () => clearTimeout(timer);
   }, [videoCount, hasMore, loading, loadMore]);
+  const quickTopics = QUICK_TOPICS.flatMap(quick => {
+    const topic = topics.data?.find(t => t.slug === quick.slug);
+    return topic ? [{ id: topic.id, label: quick.label }] : [];
+  });
   const filtersActive = !!query.city || query.topicId !== null || query.sort !== 'new';
 
   const hiddenByControls = useCallback((item: FeedItem) => {
@@ -228,7 +246,7 @@ function ActivityFeed() {
           {ACTIVITY_FEED_TABS.map(key => {
             const selected = key === query.tab;
             return <Pressable key={key} onPress={() => { if (!selected) changeQuery({ tab: key }); }} accessibilityRole="tab" accessibilityState={{ selected }} accessibilityHint={ACTIVITY_FEED_TAB_LABELS[key].description} style={[s.tab, selected && s.tabSelected]}>
-              <Text style={[s.tabText, selected && s.tabTextSelected, layout.compact && { fontSize: 13 }]} numberOfLines={1} adjustsFontSizeToFit>{ACTIVITY_FEED_TAB_LABELS[key].label}</Text>
+              <Text style={[s.tabText, selected && s.tabTextSelected, layout.compact && { fontSize: 12.5 }]} numberOfLines={1} adjustsFontSizeToFit>{ACTIVITY_FEED_TAB_LABELS[key].label}</Text>
             </Pressable>;
           })}
         </View>
@@ -252,6 +270,14 @@ function ActivityFeed() {
           {filtersActive && <View style={s.dot} />}
         </Pressable>
       </View>
+      {quickTopics.length > 0 && <View style={s.quickRow}>
+        {quickTopics.map(topic => {
+          const selected = query.topicId === topic.id;
+          return <Pressable key={topic.id} onPress={() => changeQuery({ topicId: selected ? null : topic.id })} accessibilityRole="button" accessibilityState={{ selected }} style={({ pressed }) => [s.quick, selected && s.quickOn, pressed && ui.pressed]}>
+            <Text style={[s.quickText, layout.compact && { fontSize: 11 }, selected && { color: 'white' }]} numberOfLines={1} adjustsFontSizeToFit>{topic.label}</Text>
+          </Pressable>;
+        })}
+      </View>}
       {showFilters && <Filters
         query={query}
         topics={topics.data ?? []}
@@ -411,14 +437,18 @@ function StatLine({ icon, label, value }: { icon: keyof typeof Ionicons.glyphMap
   return <View style={s.rankRow}><View style={[s.pills, { gap: 8 }]}><Ionicons name={icon} size={16} color={palette.muted} /><Text style={ui.caption}>{label}</Text></View><Text style={ui.bold}>{value}</Text></View>;
 }
 
-/** Opens the Create tab: the mobile app's post composer. */
+/** Straight into the post composer, or into it with the photo picker open. */
 function ComposeRow({ avatar, name }: { avatar: string | null; name: string | null }) {
   const router = useRouter();
-  return <Pressable onPress={() => router.push('/create')} style={[ui.card, s.compose]} accessibilityRole="button" accessibilityLabel="Create a post">
-    <Avatar uri={avatar} name={name} size={38} />
-    <Text style={[ui.caption, { flex: 1, fontSize: 14 }]} numberOfLines={1}>What’s on your mind{name ? `, ${name.split(' ')[0]}` : ''}?</Text>
-    <Ionicons name="images-outline" size={22} color={palette.teal} />
-  </Pressable>;
+  return <View style={[ui.card, s.compose]}>
+    <Pressable onPress={() => router.push('/compose')} style={({ pressed }) => [s.composeMain, pressed && ui.pressed]} accessibilityRole="button" accessibilityLabel="Create a post">
+      <Avatar uri={avatar} name={name} size={38} />
+      <Text style={[ui.caption, { flex: 1, fontSize: 14 }]} numberOfLines={1}>What’s on your mind{name ? `, ${name.split(' ')[0]}` : ''}?</Text>
+    </Pressable>
+    <Pressable onPress={() => router.push('/compose?attach=photo')} style={({ pressed }) => [s.composePhoto, pressed && ui.pressed]} accessibilityRole="button" accessibilityLabel="Post a photo">
+      <Ionicons name="images-outline" size={22} color={palette.teal} />
+    </Pressable>
+  </View>;
 }
 
 const s = StyleSheet.create({
@@ -434,7 +464,7 @@ const s = StyleSheet.create({
   bar: { paddingHorizontal: 8, paddingTop: 4, paddingBottom: 10 },
   tabRow: { flexDirection: 'row', alignItems: 'stretch', borderBottomWidth: 1, borderBottomColor: palette.border },
   tabs: { flex: 1, flexDirection: 'row' },
-  tab: { flex: 1, minHeight: 46, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 3, borderBottomColor: 'transparent', marginBottom: -1, paddingHorizontal: 2 },
+  tab: { flexGrow: 1, flexShrink: 1, minHeight: 46, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 3, borderBottomColor: 'transparent', marginBottom: -1, paddingHorizontal: 2 },
   tabSelected: { borderBottomColor: feedColors.secondary },
   tabText: { fontFamily: fonts.bold, fontSize: 14, color: palette.muted },
   tabTextSelected: { color: feedColors.secondaryDark },
@@ -449,6 +479,10 @@ const s = StyleSheet.create({
   filterButton: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 10, paddingHorizontal: 12, minHeight: 40 },
   filterText: { fontFamily: fonts.bold, fontSize: 13, color: palette.ink },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: feedColors.secondary },
+  quickRow: { flexDirection: 'row', gap: 6, paddingTop: 10 },
+  quick: { flexGrow: 1, flexShrink: 1, minHeight: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4, backgroundColor: palette.mint },
+  quickOn: { backgroundColor: palette.teal },
+  quickText: { fontFamily: fonts.bold, fontSize: 12, color: palette.teal },
   filters: { paddingTop: 10, paddingHorizontal: 4, gap: 6 },
   filterLabel: { fontFamily: fonts.bold, fontSize: 12, color: palette.muted, textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 4 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
@@ -471,5 +505,7 @@ const s = StyleSheet.create({
   pillText: { fontFamily: fonts.bold, fontSize: 13, color: palette.ink },
   statsMore: { marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: palette.border, gap: 8 },
   rankRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  compose: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, minHeight: 58 },
+  compose: { flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 4 },
+  composeMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 58 },
+  composePhoto: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
 });

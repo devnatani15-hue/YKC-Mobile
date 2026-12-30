@@ -1,1 +1,1 @@
-export { Screen as default } from '@/features/feed/presentation/feed-screen';
+export { Screen as default } from '@/features/home/presentation/home-screen';

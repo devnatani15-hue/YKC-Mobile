@@ -8,9 +8,16 @@ import type { NativeNode, ScreenAction } from './native-screen';
 import { CatalogueButton, ScreenShell } from './screen-shell';
 import { openScreen } from './navigation';
 import { fonts, palette } from './theme';
+import { MemberCard } from '@/features/identity/presentation/member-card';
+import { useMemberName } from '@/features/identity/presentation/use-member-name';
 import { usePreviewStore } from '@/features/preview/presentation/preview-store';
 import { cartTotal, validateRequired } from '@/features/preview/domain/preview-state';
 function fields(nodes: NativeNode[]): NativeNode[] { return nodes.flatMap(node => [node, ...fields(node.children || [])]).filter(node => ['input', 'select'].includes(node.type)); }
+/** Home's design greets a sample member; greet the signed-in one instead. */
+function withGreeting(node: NativeNode, firstName: string): NativeNode {
+  if (node.text === 'Welcome back, Maya.') return { ...node, text: firstName ? `Welcome back, ${firstName}.` : 'Welcome back.' };
+  return node.children ? { ...node, children: node.children.map(child => withGreeting(child, firstName)) } : node;
+}
 export function HandoffScreen(props: { id: string; nested?: boolean }) {
   return <HandoffScreenContent key={props.id} {...props} />;
 }
@@ -21,6 +28,7 @@ function HandoffScreenContent({ id, nested = false }: { id: string; nested?: boo
   const [errors, setErrors] = useState<string[]>([]);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const state = usePreviewStore();
+  const { firstName } = useMemberName();
   const current = screenRepository.find(variant);
   useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [variant]);
   if (!current) return <ScreenShell back><View style={s.empty}><Ionicons name="search-outline" size={36} color={palette.teal} /><Text style={s.title}>Screen not found</Text><CatalogueButton /></View></ScreenShell>;
@@ -69,7 +77,7 @@ function HandoffScreenContent({ id, nested = false }: { id: string; nested?: boo
         {['16','124'].includes(base) && state.cartQuantity > 0 && <View style={s.demoCard}><Text style={s.title}>Your sample bag</Text><Text style={s.body}>Pantry tote · $15.00</Text><View style={s.quantity}><Pressable accessibilityRole="button" accessibilityLabel="Decrease quantity" style={s.quantityButton} onPress={() => state.setQuantity(state.cartQuantity - 1)}><Ionicons name="remove" size={20} color={palette.teal} /></Pressable><Text style={s.body}>{state.cartQuantity}</Text><Pressable accessibilityRole="button" accessibilityLabel="Increase quantity" style={s.quantityButton} onPress={() => state.addToCart()}><Ionicons name="add" size={20} color={palette.teal} /></Pressable><Text style={s.total}>${(cartTotal(state.cartQuantity)/100).toFixed(2)}</Text></View>{base === '16' && <Pressable accessibilityRole="button" style={s.primary} onPress={() => openScreen('124')}><Text style={s.primaryText}>Sample checkout</Text></Pressable>}</View>}
         {base === '52' && state.ordered && <View style={s.demoCard}><Text style={s.title}>Your sample order</Text><Text style={s.body}>Pantry tote · Order received</Text><Text style={s.caption}>No payment was taken.</Text></View>}
         {posts.map(post => <View key={post.id} style={s.demoCard}><Text style={s.title}>{post.author}</Text><Text style={s.caption}>Just now · {post.kind} · Local preview</Text><Text style={[s.body,{marginVertical:12}]}>{post.body}</Text><View style={s.quantity}><Pressable accessibilityRole="button" style={s.quantityButton} onPress={() => state.toggle(`liked:${post.id}`)}><Ionicons name={state.toggles[`liked:${post.id}`]?'heart':'heart-outline'} color={palette.teal} size={20}/></Pressable><Pressable accessibilityRole="button" style={s.quantityButton} onPress={() => state.toggle(`saved:${post.id}`)}><Ionicons name={state.toggles[`saved:${post.id}`]?'bookmark':'bookmark-outline'} color={palette.teal} size={20}/></Pressable></View></View>)}
-        {screen.content.map(node => <NativeContent key={`${variant}:${node.key}`} node={node} context={{ values, onChange:setField, onAction, toggles:state.toggles, screenId:variant, errors, inherited:{fontFamily:fonts.regular,fontSize:14,color:palette.ink,lineHeight:22} }} />)}
+        {screen.content.map(node => base === '3' && node.key === '1' ? <MemberCard key="member" /> : <NativeContent key={`${variant}:${node.key}`} node={base === '4' ? withGreeting(node, firstName) : node} context={{ values, onChange:setField, onAction, toggles:state.toggles, screenId:variant, errors, inherited:{fontFamily:fonts.regular,fontSize:14,color:palette.ink,lineHeight:22} }} />)}
         {state.messages[base]?.map(message => <View key={message.id} style={s.message}><Text style={s.body}>{message.body}</Text><Text style={s.caption}>You · Just now · Sample</Text></View>)}
         {screen.entry && <View style={{marginTop:18}}><Text style={[s.caption,{textAlign:'center'}]}>Interactive preview · Sample details only.{ '\n' }No emails, payments or account changes.</Text><Pressable accessibilityRole="button" onPress={() => router.push('/screens')} style={{padding:14}}><Text style={[s.caption,{textAlign:'center',color:palette.teal}]}>Browse all screens</Text></Pressable></View>}
       </ScrollView>

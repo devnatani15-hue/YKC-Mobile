@@ -101,17 +101,20 @@ export function SearchPickerField({ label, placeholder, value, options, onChange
   }, [options, query]);
   const close = () => { setOpen(false); setQuery(''); };
   return <>
-    <Pressable onPress={() => setOpen(true)} disabled={disabled} accessibilityRole="button" accessibilityLabel={`${label}: ${current?.label ?? placeholder}`}
-      style={({ pressed }) => [net.select, disabled && { opacity: 0.5 }, pressed && ui.pressed]}>
-      {icon ? <Ionicons name={icon} size={16} color={palette.teal} /> : null}
-      <View style={{ flex: 1 }}>
-        <Text style={net.selectLabel}>{label}</Text>
-        <Text style={[net.selectValue, !current && { color: palette.muted, fontFamily: fonts.regular }]} numberOfLines={1}>{current?.label ?? placeholder}</Text>
-      </View>
-      {current ? <Pressable onPress={() => onChange('')} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Clear ${label}`}>
+    <View>
+      <Pressable onPress={() => setOpen(true)} disabled={disabled} accessibilityRole="button" accessibilityLabel={`${label}: ${current?.label ?? placeholder}`}
+        style={({ pressed }) => [net.select, disabled && { opacity: 0.5 }, pressed && ui.pressed]}>
+        {icon ? <Ionicons name={icon} size={16} color={palette.teal} /> : null}
+        <View style={{ flex: 1 }}>
+          <Text style={net.selectLabel}>{label}</Text>
+          <Text style={[net.selectValue, !current && { color: palette.muted, fontFamily: fonts.regular }]} numberOfLines={1}>{current?.label ?? placeholder}</Text>
+        </View>
+        {current ? <View style={{ width: 24 }} /> : <Ionicons name="chevron-down" size={16} color={palette.muted} />}
+      </Pressable>
+      {current ? <Pressable onPress={() => onChange('')} disabled={disabled} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Clear ${label}`} style={s.clearOption}>
         <Ionicons name="close-circle" size={18} color={palette.muted} />
-      </Pressable> : <Ionicons name="chevron-down" size={16} color={palette.muted} />}
-    </Pressable>
+      </Pressable> : null}
+    </View>
     <Sheet visible={open} onClose={close} title={label}>
       <View style={[net.search, { marginBottom: 8 }]}>
         <Ionicons name="search" size={18} color={palette.muted} />
@@ -149,5 +152,6 @@ const s = StyleSheet.create({
   action: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 42, paddingHorizontal: 14, borderRadius: 12, backgroundColor: 'white', borderWidth: 1, borderColor: tone.line },
   actionPrimary: { backgroundColor: palette.teal, borderColor: palette.teal },
   actionText: { fontFamily: fonts.bold, fontSize: 13, color: palette.ink },
+  clearOption: { position: 'absolute', right: 8, top: 0, bottom: 0, width: 32, alignItems: 'center', justifyContent: 'center' },
   emptyOptions: { fontFamily: fonts.regular, fontSize: 14, color: palette.muted, textAlign: 'center', paddingVertical: 24 },
 });

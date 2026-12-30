@@ -31,11 +31,15 @@ export function unfurlLink(url: string, signal?: AbortSignal) {
   return webApiResponse<LinkPreview & { error?: string; code?: string }>('/api/unfurl', { method: 'POST', body: { url }, signal });
 }
 
+/** Post photos and videos live at posts/<userId>/…, like the web. */
+export const uploadPostMedia = (userId: string, media: PickedMedia[], onProgress?: (done: number) => void) =>
+  uploadMedia(`posts/${userId}`, media, onProgress);
+
 /**
- * Uploads to the `ykc-media` bucket at posts/<userId>/<time>-<random>.<ext>, like the web.
+ * Uploads to the `ykc-media` bucket at <folder>/<time>-<random>.<ext>, like the web.
  * Throws a message naming the file that failed.
  */
-export async function uploadPostMedia(userId: string, media: PickedMedia[], onProgress?: (done: number) => void): Promise<string[]> {
+export async function uploadMedia(folder: string, media: PickedMedia[], onProgress?: (done: number) => void): Promise<string[]> {
   const urls: string[] = [];
   for (let i = 0; i < media.length; i++) {
     const file = media[i];
@@ -43,7 +47,7 @@ export async function uploadPostMedia(userId: string, media: PickedMedia[], onPr
     const disguised = disguisedMediaError(file.name, file.mimeType, new Uint8Array(body, 0, Math.min(32, body.byteLength)));
     if (disguised) throw new Error(disguised);
     const ext = file.name.includes('.') ? file.name.split('.').pop() : file.kind === 'video' ? 'mp4' : 'jpg';
-    const path = `posts/${userId}/${Date.now()}-${Math.random().toString(36).slice(7)}.${ext}`;
+    const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(7)}.${ext}`;
     const { error } = await supabase().storage.from('ykc-media').upload(path, body, { contentType: file.mimeType });
     if (error) {
       const sizeMb = ((file.size ?? body.byteLength) / (1024 * 1024)).toFixed(1);

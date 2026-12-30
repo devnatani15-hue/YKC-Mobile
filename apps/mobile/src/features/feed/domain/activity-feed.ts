@@ -5,6 +5,8 @@
  * Keep keys, labels and rules in step with the web so both apps behave the same.
  */
 
+import type { FeaturedFields } from './featured';
+
 export const ACTIVITY_FEED_TABS = ['community', 'following', 'all'] as const;
 export type ActivityFeedTab = (typeof ACTIVITY_FEED_TABS)[number];
 export const DEFAULT_ACTIVITY_FEED_TAB: ActivityFeedTab = 'community';
@@ -34,6 +36,13 @@ export const SORT_OPTIONS: { value: ActivityFeedSort; label: string; description
   { value: 'new', label: 'New posts', description: 'Most recent posts first' },
   { value: 'recent_activity', label: 'Recent activity', description: 'Posts with recent comments or reactions' },
 ];
+
+/** One-tap topics above the feed (web: FeedFilters discovery row). */
+export const QUICK_TOPICS = [
+  { slug: 'community-news', label: 'What’s Happening' },
+  { slug: 'things-to-see-and-do', label: 'Things to Do' },
+  { slug: 'local-finds', label: 'Local Finds' },
+] as const;
 
 export type FeedMediaView = 'feed' | 'videos';
 export type ActivityFeedCursor = { rank: number; sort_at: string; id: string };
@@ -126,7 +135,7 @@ export interface FeedSharedPost {
 }
 
 /** One row of public.get_activity_feed_tab(), same shape as the web FeedItem. */
-export interface FeedItem {
+export interface FeedItem extends FeaturedFields {
   id: string;
   content: string | null;
   visibility: string | null;
@@ -142,7 +151,6 @@ export interface FeedItem {
   shared_post_id: string | null;
   group_id: string | null;
   page_id: string | null;
-  posted_as?: 'member' | 'page' | null;
   target_user_id?: string | null;
   target_approval_status?: 'pending' | 'approved' | 'rejected' | null;
   quote_text: string | null;
@@ -169,7 +177,7 @@ export interface FeedItem {
   help_urgency?: string | null;
   help_expires_at?: string | null;
   help_listing_status?: 'active' | 'completed' | null;
-  feed_city?: { city: string; [key: string]: unknown } | null;
+  feed_city?: { city: string; region?: string | null; country?: string; placeId?: string; [key: string]: unknown } | null;
   feed_topic_id?: string;
   community_featured?: boolean | null;
   feed_cursor?: ActivityFeedCursor | null;
@@ -222,6 +230,13 @@ export const REPORT_REASONS = [
   { value: 'nsfw', label: 'Inappropriate content' },
   { value: 'other', label: 'Something else' },
 ] as const;
+
+/** Whether an edited post still belongs under the active topic and city filters (web: onPostEdited). */
+export function matchesFilters(item: FeedItem, query: Pick<ActivityFeedQuery, 'topicId' | 'city'>): boolean {
+  if (query.topicId && item.feed_topic_id !== query.topicId) return false;
+  const prefix = query.city.trim().toLowerCase();
+  return !prefix || !!item.feed_city?.city.toLowerCase().startsWith(prefix);
+}
 
 export function appendUnique(existing: FeedItem[], incoming: FeedItem[]): FeedItem[] {
   const seen = new Set(existing.map(item => item.id));

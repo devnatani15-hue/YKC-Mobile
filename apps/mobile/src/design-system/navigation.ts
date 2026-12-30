@@ -5,8 +5,13 @@ import { router, type Href } from 'expo-router';
  * the post composer (96 regular, 97 quote, 98 check-in, 99 poll), Members (19),
  * Connections (6), Connection requests (130), Following (7), Settings (17 and its pages),
  * My Pages (12), Create Page (55, 95), the page directory (20 Organizations, 21 Businesses)
- * and Page invitations (153).
+ * Page invitations (153), and the Discover and My Impact screens below.
  */
+const DISCOVER_AND_IMPACT: Record<string, Href> = {
+  '22': '/browse/events', '23': '/browse/volunteer', '24': '/browse/shops', '26': '/browse/groups', '27': '/browse/forums', '28': '/browse/stories',
+  '31': '/volunteer-hub', '34': '/volunteer-hub', '35': '/volunteer-hub?tab=applications', '32': '/passport', '39': '/log-hours',
+  '48': '/community-impact', '49': '/monthly-impact',
+};
 const SETTINGS_TABS: Record<string, string> = {
   '58': 'account-privacy', '59': 'login', '60': 'login', '61': 'login', '62': 'personal', '63': 'billing',
   '64': 'notifications', '65': 'sms', '66': 'privacy', '67': 'delete-account', '68': 'blocked', '69': 'group-invites',
@@ -37,6 +42,7 @@ function featureRoute(id: string, label = ''): Href | null {
   if (id === '20') return '/directory?type=non_profit';
   if (id === '21') return '/directory?type=business';
   if (id === '153') return '/page-invites';
+  if (DISCOVER_AND_IMPACT[id]) return DISCOVER_AND_IMPACT[id];
   if (SETTINGS_TABS[id]) return `/settings?tab=${SETTINGS_TABS[id]}` as Href;
   return null;
 }
